@@ -31,11 +31,19 @@ Supported crypto assets: BTC, ETH, SOL, USDT. Fystack is the specified wallet in
 - [Customer journeys](specifications/customer-journeys.md)
 - [Admin journeys](specifications/admin-journeys.md)
 - [Customer–admin wiring matrix](specifications/feature-wiring-matrix.md)
-- [API v1 contract](specifications/api-v1.md)
-- [Database schema](specifications/database-schema.md)
-- [Architecture](docs/architecture/overview.md)
+- [API v1 route inventory](specifications/api-v1.md)
+- [Detailed API endpoint contracts](docs/api/endpoint-contracts.md)
+- [Logical database schema](specifications/database-schema.md)
+- [Physical schema draft](docs/database/physical-schema-draft.sql)
+- [Supplemental schema draft](docs/database/physical-schema-supplement.sql)
+- [Architecture overview](docs/architecture/overview.md)
+- [Financial state machines](docs/architecture/financial-state-machines.md)
+- [Pricing and quote engine](docs/architecture/pricing-and-quote-engine.md)
+- [Fystack integration contract](docs/integrations/fystack-integration.md)
+- [Legacy gift-card reference](docs/architecture/legacy-gift-card-reference.md)
 - [Security baseline](docs/security/security-baseline.md)
 - [Open decisions](docs/decisions/open-decisions.md)
+- [ADR-0001: architecture baseline](docs/decisions/adr-0001-architecture-baseline.md)
 
 ## Local setup
 
