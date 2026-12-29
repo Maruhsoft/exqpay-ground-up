@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Exqpay\\Http;
+namespace Exqpay\Http;
 
 final class Request
 {
@@ -68,7 +68,7 @@ final class Request
 
         try {
             $decoded = json_decode($this->rawBody, true, 64, JSON_THROW_ON_ERROR);
-        } catch (\\JsonException) {
+        } catch (\JsonException) {
             return null;
         }
 
