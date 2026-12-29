@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Exqpay\\Http;
+namespace Exqpay\Http;
 
 final class Router
 {
@@ -20,7 +20,7 @@ final class Router
     {
         $key = strtoupper($method) . ' ' . $path;
         if (isset($this->routes[$key])) {
-            throw new \\LogicException('Duplicate route registration: ' . $key);
+            throw new \LogicException('Duplicate route registration: ' . $key);
         }
         $this->routes[$key] = $handler;
     }
