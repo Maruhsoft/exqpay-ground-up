@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Exqpay\\Tests\\Unit\\Http;
+namespace Exqpay\Tests\Unit\Http;
 
-use Exqpay\\Http\\Request;
-use Exqpay\\Http\\Response;
-use Exqpay\\Http\\Router;
-use PHPUnit\\Framework\\TestCase;
+use Exqpay\Http\Request;
+use Exqpay\Http\Response;
+use Exqpay\Http\Router;
+use PHPUnit\Framework\TestCase;
 
 final class RouterTest extends TestCase
 {
