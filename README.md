@@ -1,0 +1,49 @@
+# Exqpay v2
+
+A ground-up rebuild of Exqpay: a customer-facing crypto and gift-card trading platform with a separately governed administrative workspace.
+
+## Project status
+
+**Phase 0 — product and system specification.** Application code must not begin until the feature maps, user journeys, API contract, database model, security model, and customer–admin wiring matrix are reviewed as a coherent baseline.
+
+## Product model
+
+Customers sell supported crypto assets and gift cards to Exqpay and receive fiat payouts. NGN is the initial display and payout currency. USD is the internal calculation base. Exqpay operates its own fiat treasury; no exchange, Binance Pay, Bybit, or third-party off-ramp is part of this design.
+
+Supported crypto assets: BTC, ETH, SOL, USDT. Fystack is the specified wallet infrastructure provider, subject to technical and commercial validation before production credentials or funds are used.
+
+## Architecture principles
+
+- Framework-free, modular PHP with explicit boundaries and dependency injection through small interfaces.
+- Versioned JSON REST API under `/api/v1`.
+- Shared frontend component system with isolated customer and admin shells and authorization gates.
+- Append-only, double-entry financial ledger; balances are projections, never mutable source-of-truth fields.
+- Decimal arithmetic using BCMath; no floating-point money calculations.
+- Idempotent financial commands, transactional row locks, and auditable state transitions.
+- Public pages rendered by a lightweight PHP engine from structured JSON content.
+- Upload validation, storage abstraction, and media metadata from the beginning.
+- Provider integrations behind adapters; external services must be replaceable and testable.
+
+## Specification map
+
+- [Customer feature map](specifications/customer-feature-map.md)
+- [Admin feature map](specifications/admin-feature-map.md)
+- [Customer journeys](specifications/customer-journeys.md)
+- [Admin journeys](specifications/admin-journeys.md)
+- [Customer–admin wiring matrix](specifications/feature-wiring-matrix.md)
+- [API v1 contract](specifications/api-v1.md)
+- [Database schema](specifications/database-schema.md)
+- [Architecture](docs/architecture/overview.md)
+- [Security baseline](docs/security/security-baseline.md)
+- [Open decisions](docs/decisions/open-decisions.md)
+
+## Local setup
+
+The application is not implemented yet. Do not add production secrets to Git. Copy `.env.example` to `.env` when implementation begins and keep `.env` untracked.
+
+## Non-goals
+
+- Binance Pay, Bybit, exchange accounts, or external off-ramp integrations.
+- Treating screenshots or customer-uploaded proof as evidence of an on-chain crypto deposit.
+- Mutable balance fields as the authoritative financial record.
+- Customer OAuth identities having any path to administrative authorization.
