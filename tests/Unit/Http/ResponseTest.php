@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Exqpay\\Tests\\Unit\\Http;
+namespace Exqpay\Tests\Unit\Http;
 
-use Exqpay\\Http\\Response;
-use PHPUnit\\Framework\\TestCase;
+use Exqpay\Http\Response;
+use PHPUnit\Framework\TestCase;
 
 final class ResponseTest extends TestCase
 {
