@@ -26,6 +26,7 @@ Supported crypto assets: BTC, ETH, SOL, USDT. Fystack is the specified wallet in
 
 ## Specification map
 
+- [Specification baseline review](specifications/baseline-review.md)
 - [Customer feature map](specifications/customer-feature-map.md)
 - [Admin feature map](specifications/admin-feature-map.md)
 - [Customer journeys](specifications/customer-journeys.md)
