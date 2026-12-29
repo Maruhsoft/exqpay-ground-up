@@ -16,6 +16,17 @@ final class Request
     ) {
     }
 
+    /** @param array<string, string> $headers */
+    public static function fromValues(
+        string $method,
+        string $path,
+        array $headers = [],
+        string $rawBody = '',
+        ?string $requestId = null
+    ): self {
+        return new self(strtoupper($method), $path, $headers, $rawBody, $requestId ?? bin2hex(random_bytes(16)));
+    }
+
     public static function fromGlobals(): self
     {
         $headers = [];
