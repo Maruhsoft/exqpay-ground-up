@@ -50,9 +50,22 @@ Supported crypto assets: BTC, ETH, SOL, USDT. Fystack is the specified wallet in
 - [Open decisions](docs/decisions/open-decisions.md)
 - [ADR-0001: architecture baseline](docs/decisions/adr-0001-architecture-baseline.md)
 
+## Application status
+
+The initial PHP foundation is in place: Composer autoloading, a small HTTP request/response layer, exact-route dispatch, a versioned health endpoint, and starter unit tests. Feature modules are not implemented yet. Do not add production secrets to Git. Copy `.env.example` to `.env` for local development and keep `.env` untracked.
+
 ## Local setup
 
-The application is not implemented yet. Do not add production secrets to Git. Copy `.env.example` to `.env` when implementation begins and keep `.env` untracked.
+Requirements: PHP 8.1+, Composer, PDO, and the extensions required by the selected feature (BCMath is required before financial modules are enabled).
+
+```sh
+composer install
+composer lint
+composer test
+php -S 127.0.0.1:8080 -t public
+```
+
+Health check: `GET /api/v1/health`.
 
 ## Non-goals
 
