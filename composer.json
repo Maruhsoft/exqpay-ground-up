@@ -18,7 +18,7 @@
   },
   "autoload-dev": {
     "psr-4": {
-      "Exqpay\\Tests\\\\": "tests/"
+      "Exqpay\\Tests\\": "tests/"
     }
   },
   "scripts": {
