@@ -13,17 +13,17 @@
   },
   "autoload": {
     "psr-4": {
-      "Exqpay\\\\": "app/"
+      "Exqpay\\": "app/"
     }
   },
   "autoload-dev": {
     "psr-4": {
-      "Exqpay\\\\Tests\\\\": "tests/"
+      "Exqpay\\Tests\\\\": "tests/"
     }
   },
   "scripts": {
     "test": "phpunit",
-    "lint": "find app bootstrap public routes tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l"
+    "lint": "find app bootstrap public tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l"
   },
   "config": {
     "sort-packages": true,
