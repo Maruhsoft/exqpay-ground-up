@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use Exqpay\\Http\\Request;
-use Exqpay\\Http\\Response;
-use Exqpay\\Http\\Router;
+use Exqpay\Http\Request;
+use Exqpay\Http\Response;
+use Exqpay\Http\Router;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
