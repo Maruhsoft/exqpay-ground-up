@@ -44,7 +44,10 @@ Errors must not disclose stack traces, SQL, secrets, internal paths, or provider
 ## Customer API
 - `GET|PATCH /customer/profile`
 - `POST /customer/profile/avatar`
+- `GET|PATCH /customer/preferences`
 - `GET /customer/sessions`; `DELETE /customer/sessions/{id}`
+- `GET /customer/security/events`
+- `POST /customer/mfa/enroll`; `POST /customer/mfa/verify-enrollment`; `POST /customer/mfa/disable`
 - `GET /customer/balances`
 - `GET /customer/transactions`; `GET /customer/transactions/{id}`
 - `POST /customer/deposits/quotes`
@@ -63,24 +66,35 @@ Errors must not disclose stack traces, SQL, secrets, internal paths, or provider
 - `GET /customer/withdrawals`; `GET /customer/withdrawals/{id}`
 - `POST /customer/withdrawals/{id}/cancel`
 - `GET /customer/referrals`
-- `GET /customer/notifications`; `POST /customer/notifications/{id}/read`
+- `GET /customer/notifications`; `POST /customer/notifications/{id}/read`; `POST /customer/notifications/read-all`
+- `POST /customer/media`; `GET /customer/media/{id}`
 - `GET|POST /customer/support-cases`
 - `POST /customer/support-cases/{id}/messages`
 
 ## Admin API
+- `GET /admin/profile`
+- `GET /admin/sessions`; `DELETE /admin/sessions/{id}`
+- `GET /admin/security/events`; `POST /admin/admins/{id}/mfa/reset`
 - `GET /admin/dashboard`
 - `GET /admin/customers`; `GET /admin/customers/{id}`; `PATCH /admin/customers/{id}/status`
 - `GET|POST|PATCH /admin/currencies`
-- `GET|POST|PATCH /admin/pricing/rules`
+- `GET|POST|PATCH /admin/pricing/rules`; `POST /admin/pricing/rules/{id}/activate`
+- `GET /admin/market-sources`; `PATCH /admin/market-sources/{id}`; `POST /admin/market-sources/{id}/refresh`
 - `GET /admin/provider-health`
 - `GET /admin/deposits`; `GET /admin/deposits/{id}`; `POST /admin/deposits/{id}/reconcile`; `POST /admin/deposits/{id}/resolve-exception`
 - `GET|POST|PATCH /admin/gift-card-catalogue`
 - `GET /admin/gift-card-trades`; `GET /admin/gift-card-trades/{id}`; `POST /admin/gift-card-trades/{id}/approve`; `POST /admin/gift-card-trades/{id}/reject`; `POST /admin/gift-card-trades/{id}/clarification`
 - `GET /admin/bank-accounts`
+- `GET /admin/gift-card-catalogue`; `POST /admin/gift-card-trades/{id}/secret-reveal`
 - `GET /admin/withdrawals`; `GET /admin/withdrawals/{id}`; `POST /admin/withdrawals/{id}/approve`; `POST /admin/withdrawals/{id}/reject`; `POST /admin/withdrawals/{id}/reconcile`
 - `GET /admin/ledger/entries`; `GET /admin/ledger/reconciliation`
-- `GET|POST|PATCH /admin/referral-rules`
-- `GET|POST|PATCH /admin/content`
+- `GET|POST|PATCH /admin/referral-rules`; `POST /admin/referral-rules/{id}/activate`
+- `GET /admin/referrals/abuse-cases`; `POST /admin/referrals/abuse-cases/{id}/resolve`
+- `GET|POST|PATCH /admin/content`; `POST /admin/content/{id}/publish`
+- `GET /admin/notifications/templates`; `POST /admin/notifications/templates`; `PATCH /admin/notifications/templates/{id}`; `POST /admin/notifications/templates/{id}/publish`
+- `GET /admin/notifications/deliveries`; `POST /admin/notifications/deliveries/{id}/retry`
+- `GET /admin/media`; `POST /admin/media`; `PATCH /admin/media/{id}`
+- `GET /admin/support-cases`; `POST /admin/support-cases/{id}/assign`
 - `GET /admin/audit-events`
 - `GET|POST|PATCH /admin/media`
 - `GET /admin/support-cases`; `POST /admin/support-cases/{id}/messages`; `POST /admin/support-cases/{id}/close`
