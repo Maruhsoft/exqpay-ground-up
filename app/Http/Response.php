@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Exqpay\\Http;
+namespace Exqpay\Http;
 
 final class Response
 {
