@@ -1,0 +1,113 @@
+<?php
+declare(strict_types=1);
+namespace Exqpay\Security\Mfa;
+
+use Exqpay\Security\Principal;
+use PDO;
+use RuntimeException;
+
+final class MfaService
+{
+    public function __construct(private PDO $db, private SecretCipher $cipher, private string $issuer = 'Exqpay') {}
+
+    /** @return array{secret:string,provisioning_uri:string} Display once; do not log or persist plaintext. */
+    public function beginEnrollment(Principal $principal, string $accountLabel): array
+    {
+        $secret = Totp::generateSecret();
+        $ciphertext = $this->cipher->encrypt($secret);
+        $this->db->beginTransaction();
+        try {
+            $revoke = $this->db->prepare(
+                "UPDATE mfa_methods SET state='revoked' WHERE principal_type=:type AND principal_id=:id AND state='pending'"
+            );
+            $revoke->execute(['type' => $principal->type, 'id' => $principal->id]);
+            $insert = $this->db->prepare(
+                "INSERT INTO mfa_methods (principal_type,principal_id,method_type,secret_ciphertext,key_version,state,created_at)
+                 VALUES (:type,:id,'totp',:secret,1,'pending',UTC_TIMESTAMP(6))"
+            );
+            $insert->bindValue(':type', $principal->type);
+            $insert->bindValue(':id', $principal->id, PDO::PARAM_INT);
+            $insert->bindValue(':secret', $ciphertext, PDO::PARAM_LOB);
+            $insert->execute();
+            $this->db->commit();
+        } catch (\Throwable $error) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $error;
+        }
+
+        return [
+            'secret' => $secret,
+            'provisioning_uri' => Totp::provisioningUri($secret, $accountLabel, $this->issuer),
+        ];
+    }
+
+    /** @return list<string> Plaintext recovery codes are returned once only. */
+    public function confirmEnrollment(Principal $principal, string $code): array
+    {
+        $this->db->beginTransaction();
+        try {
+            $query = $this->db->prepare(
+                "SELECT id,secret_ciphertext FROM mfa_methods
+                 WHERE principal_type=:type AND principal_id=:id AND state='pending'
+                 ORDER BY id DESC LIMIT 1 FOR UPDATE"
+            );
+            $query->execute(['type' => $principal->type, 'id' => $principal->id]);
+            $method = $query->fetch(PDO::FETCH_ASSOC);
+            if (!$method) throw new RuntimeException('No pending MFA enrollment exists.');
+
+            $secret = $this->cipher->decrypt($method['secret_ciphertext']);
+            $step = Totp::verify($secret, trim($code));
+            if ($step === null) throw new RuntimeException('The authenticator code is invalid or expired.');
+
+            $activate = $this->db->prepare(
+                "UPDATE mfa_methods SET state='active',confirmed_at=UTC_TIMESTAMP(6),last_used_step=:step WHERE id=:id AND state='pending'"
+            );
+            $activate->execute(['step' => $step, 'id' => $method['id']]);
+            if ($activate->rowCount() !== 1) throw new RuntimeException('MFA enrollment could not be confirmed.');
+
+            $codes = RecoveryCodes::generate();
+            $insert = $this->db->prepare(
+                'INSERT INTO mfa_recovery_codes (mfa_method_id,code_hash,created_at) VALUES (:method,:hash,UTC_TIMESTAMP(6))'
+            );
+            foreach ($codes as $recoveryCode) {
+                $insert->execute(['method' => $method['id'], 'hash' => RecoveryCodes::hash($recoveryCode)]);
+            }
+            $this->db->commit();
+            return $codes;
+        } catch (\Throwable $error) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $error;
+        }
+    }
+
+    /** Customer MFA can be disabled after TOTP proof; administrator MFA is mandatory. */
+    public function disable(Principal $principal, string $code): void
+    {
+        if ($principal->type === 'admin') {
+            throw new RuntimeException('Administrator MFA cannot be disabled.');
+        }
+        $this->db->beginTransaction();
+        try {
+            $query = $this->db->prepare(
+                "SELECT id,secret_ciphertext,last_used_step FROM mfa_methods
+                 WHERE principal_type='customer' AND principal_id=:id AND state='active'
+                 ORDER BY id DESC LIMIT 1 FOR UPDATE"
+            );
+            $query->execute(['id' => $principal->id]);
+            $method = $query->fetch(PDO::FETCH_ASSOC);
+            if (!$method) throw new RuntimeException('MFA is not enabled.');
+            $secret = $this->cipher->decrypt($method['secret_ciphertext']);
+            $step = Totp::verify($secret, trim($code), null, 1, $method['last_used_step'] === null ? null : (int) $method['last_used_step']);
+            if ($step === null) throw new RuntimeException('The authenticator code is invalid or expired.');
+
+            $update = $this->db->prepare("UPDATE mfa_methods SET state='revoked',last_used_step=:step WHERE id=:id");
+            $update->execute(['step' => $step, 'id' => $method['id']]);
+            $codes = $this->db->prepare('UPDATE mfa_recovery_codes SET used_at=COALESCE(used_at,UTC_TIMESTAMP(6)) WHERE mfa_method_id=:id');
+            $codes->execute(['id' => $method['id']]);
+            $this->db->commit();
+        } catch (\Throwable $error) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $error;
+        }
+    }
+}
