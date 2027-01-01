@@ -9,6 +9,7 @@ use Exqpay\Http\Response;
 use Exqpay\Http\Router;
 use Exqpay\Security\Auth\AuthenticationService;
 use Exqpay\Security\Mfa\MfaCipherFactory;
+use Exqpay\Security\Mfa\MfaService;
 use Exqpay\Security\SessionStore;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
@@ -34,13 +35,10 @@ $controller = static function () use (&$authController): AuthController {
     $sessionLifetime = max(300, (int) (getenv('SESSION_ABSOLUTE_TIMEOUT') ?: 43200));
     $idleTimeout = max(60, (int) (getenv('SESSION_IDLE_TIMEOUT') ?: 1800));
     $sessions = new SessionStore($db, $idleTimeout);
-    $authentication = new AuthenticationService(
-        $db,
-        $sessions,
-        MfaCipherFactory::fromEnvironment(),
-        $sessionLifetime
-    );
-    $authController = new AuthController($authentication, $sessions, $sessionLifetime);
+    $cipher = MfaCipherFactory::fromEnvironment();
+    $authentication = new AuthenticationService($db, $sessions, $cipher, $sessionLifetime);
+    $mfa = new MfaService($db, $cipher, (string) (getenv('MFA_ISSUER') ?: 'Exqpay'));
+    $authController = new AuthController($authentication, $sessions, $mfa, $sessionLifetime);
 
     return $authController;
 };
@@ -50,6 +48,9 @@ foreach (['customer', 'admin'] as $type) {
     $router->add('POST', "/api/v1/auth/{$type}/login", static fn (Request $request): Response => $controller()->login($request, $type));
     $router->add('POST', "/api/v1/auth/{$type}/mfa/verify", static fn (Request $request): Response => $controller()->verifyMfa($request, $type));
     $router->add('POST', "/api/v1/auth/{$type}/logout", static fn (Request $request): Response => $controller()->logout($request, $type));
+    $router->add('POST', "/api/v1/auth/{$type}/mfa/enroll", static fn (Request $request): Response => $controller()->beginMfaEnrollment($request, $type));
+    $router->add('POST', "/api/v1/auth/{$type}/mfa/confirm", static fn (Request $request): Response => $controller()->confirmMfaEnrollment($request, $type));
+    $router->add('POST', "/api/v1/auth/{$type}/mfa/disable", static fn (Request $request): Response => $controller()->disableMfa($request, $type));
 }
 
 return static function (Request $request) use ($router): Response {
