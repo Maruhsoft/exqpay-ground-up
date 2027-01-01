@@ -23,7 +23,7 @@ final class CustomerOAuthController
             $result = $this->oauth->begin('google',$redirect);
             $secure = getenv('SESSION_SECURE_COOKIE') === 'true' || getenv('APP_ENV') === 'production';
             $cookieName = ($secure ? '__Host-' : '') . 'exqpay_oauth_state';
-            $cookie = $this->cookie($cookieName,$result['state'],['secure'=>$secure,'samesite'=>'Lax'],600,true);
+            $cookie = $this->cookie($cookieName,$result['state'],['secure'=>$secure,'samesite'=>SessionCookiePolicy::customer($secure)['samesite']],600,true);
             return Response::providerRedirect($result['authorization_url'],['Set-Cookie'=>$cookie]);
         } catch (RuntimeException) {
             return Response::failure('OAUTH_UNAVAILABLE','Google sign-in is temporarily unavailable.',503,[],$request->requestId);
@@ -71,7 +71,7 @@ final class CustomerOAuthController
             if (!is_string($redirect) || $redirect === '') throw new RuntimeException('Google account-link callback is not configured.');
             $result = $this->oauth->beginLink('google', $redirect, $principal->id);
             $cookieName = ($this->secure() ? '__Host-' : '') . 'exqpay_oauth_link_state';
-            return Response::providerRedirect($result['authorization_url'], ['Set-Cookie' => $this->cookie($cookieName, $result['state'], ['secure'=>$this->secure(),'samesite'=>'Lax'], 600, true)]);
+            return Response::providerRedirect($result['authorization_url'], ['Set-Cookie' => $this->cookie($cookieName, $result['state'], ['secure'=>$this->secure(),'samesite'=>SessionCookiePolicy::customer($this->secure())['samesite']], 600, true)]);
         } catch (RuntimeException) {
             return Response::failure('OAUTH_LINK_UNAVAILABLE', 'Google linking requires a recent MFA verification and a configured callback.', 403, [], $request->requestId);
         }
