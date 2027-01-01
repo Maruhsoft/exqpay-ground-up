@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+use Exqpay\Config\Environment;
 use Exqpay\Database\Connection;
 use Exqpay\Security\Mfa\MfaCipherFactory;
 use Exqpay\Security\Mfa\RecoveryCodes;
