@@ -41,7 +41,7 @@ final class CustomerOAuthController
                 $this->cookie($policy['name'],$result['token'],$policy,$this->sessionLifetimeSeconds,true),
                 $this->cookie(($secure?'__Host-':'').'exqpay_csrf_customer',$csrf,$csrfPolicy,$this->sessionLifetimeSeconds,false),
             ];
-            return Response::redirect('/customer?oauth=success',['Set-Cookie'=>$cookies]);
+            return Response::redirect('/customer?oauth=success',303,['Set-Cookie'=>$cookies]);
         } catch (RuntimeException) {
             return Response::redirect('/auth/customer?oauth=failed');
         }
