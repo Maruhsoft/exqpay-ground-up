@@ -158,6 +158,61 @@ final class MySqlMigrationIntegrationTest extends TestCase
         $this->deleteCustomer($customerId);
     }
 
+
+    public function testKycAndBankWhitelistGuardsRejectIneligibleCustomersAndDestinations(): void
+    {
+        $runner = new MigrationRunner(self::$db, dirname(__DIR__, 3) . '/database/migrations');
+        $runner->migrate();
+        $customerId = $this->createCustomer();
+        $kyc = new KycEligibility(self::$db, true, 'standard');
+
+        try {
+            $kyc->assertCustomerEligible($customerId, 'withdrawal.create');
+            self::fail('Unverified customers must be blocked.');
+        } catch (KycRequiredException) {
+            self::assertTrue(true);
+        }
+
+        self::$db->prepare("UPDATE customers SET kyc_status='approved',kyc_level='standard' WHERE id=:id")->execute(['id'=>$customerId]);
+        $kyc->assertCustomerEligible($customerId, 'withdrawal.create');
+
+        $insert = self::$db->prepare(
+            "INSERT INTO customer_bank_accounts
+             (customer_id,public_id,country_code,currency_code,bank_code,bank_name,account_number_ciphertext,
+              account_number_fingerprint,account_number_last4,account_name,ownership_status,whitelist_status,
+              verification_method,verified_at,whitelisted_at,created_at,updated_at)
+             VALUES (:customer,:public,'NG','NGN','TEST001','Test Bank',:cipher,:fingerprint,'1234','Test Customer',
+                     'verified','whitelisted','manual_review',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))"
+        );
+        $insert->bindValue(':customer', $customerId, PDO::PARAM_INT);
+        $insert->bindValue(':public', strtoupper(substr(bin2hex(random_bytes(16)),0,26)));
+        $insert->bindValue(':cipher', random_bytes(48), PDO::PARAM_LOB);
+        $insert->bindValue(':fingerprint', hash('sha256', random_bytes(32), true), PDO::PARAM_LOB);
+        $insert->execute();
+        $bankId = (int) self::$db->lastInsertId();
+
+        $guard = new BankAccountWhitelist(self::$db);
+        $destination = $guard->requireEligibleDestination($customerId, $bankId, 'NGN');
+        self::assertSame($bankId, $destination['id']);
+        self::assertSame('1234', $destination['account_number_last4']);
+
+        try {
+            $guard->requireEligibleDestination($customerId + 1000000, $bankId, 'NGN');
+            self::fail('A different customer must not use this bank account.');
+        } catch (BankAccountNotWhitelistedException) {
+            self::assertTrue(true);
+        }
+        try {
+            $guard->requireEligibleDestination($customerId, $bankId, 'USD');
+            self::fail('A currency-mismatched bank account must be rejected.');
+        } catch (BankAccountNotWhitelistedException) {
+            self::assertTrue(true);
+        }
+
+        self::$db->prepare('DELETE FROM customer_bank_accounts WHERE id=:id')->execute(['id'=>$bankId]);
+        $this->deleteCustomer($customerId);
+    }
+
     public function testMigrationRunnerRejectsModifiedAppliedMigration(): void
     {
         $directory = sys_get_temp_dir() . '/exqpay-migrations-' . bin2hex(random_bytes(6));
