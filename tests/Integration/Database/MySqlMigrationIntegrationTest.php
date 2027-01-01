@@ -137,11 +137,11 @@ final class MySqlMigrationIntegrationTest extends TestCase
         $customerId = $this->createCustomer();
         $sessions = new SessionStore(self::$db, 1800);
         $token = SessionToken::issue();
-        $expires = new \\DateTimeImmutable('+1 hour');
+        $expires = new \DateTimeImmutable('+1 hour');
         $sessions->create(new Principal('customer', $customerId), $token, $expires);
         $guard = new StepUpGuard(self::$db, 300);
         self::assertFalse($guard->hasRecentMfa('customer', $token));
-        self::assertTrue($sessions->markMfaVerified('customer', $token, new \\DateTimeImmutable('now', new \\DateTimeZone('UTC'))));
+        self::assertTrue($sessions->markMfaVerified('customer', $token, new \DateTimeImmutable('now', new \DateTimeZone('UTC'))));
         self::assertTrue($guard->hasRecentMfa('customer', $token));
         $sessions->revoke('customer', $token);
         self::assertFalse($guard->hasRecentMfa('customer', $token));
