@@ -34,10 +34,11 @@ final class MySqlMigrationIntegrationTest extends TestCase
             '0001_identity_security_foundation.sql',
             '0002_authentication_challenges.sql',
             '0003_customer_oauth_identity.sql',
+            '0004_customer_oauth_account_linking.sql',
         ], $firstRun);
 
         $rows = self::$db->query('SELECT migration, checksum FROM schema_migrations ORDER BY migration')->fetchAll(PDO::FETCH_ASSOC);
-        self::assertCount(3, $rows);
+        self::assertCount(4, $rows);
         self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $rows[0]['checksum']);
         self::assertSame([], $runner->migrate());
 
@@ -64,7 +65,70 @@ final class MySqlMigrationIntegrationTest extends TestCase
         self::assertSame(hash('sha256', $nonce, true), $context['nonce_hash']);
         self::assertSame($verifier, $context['code_verifier']);
         self::assertSame($redirect, $context['redirect_uri']);
+        self::assertSame('login', $context['purpose']);
+        self::assertNull($context['customer_id']);
         self::assertNull($store->consume('google', $state));
+    }
+
+    public function testOAuthLinkStateIsBoundToCustomerAndConsumedOnce(): void
+    {
+        $runner = new MigrationRunner(self::$db, dirname(__DIR__, 3) . '/database/migrations');
+        $runner->migrate();
+        $customerId = $this->createCustomer();
+        $store = new PdoOAuthStateStore(self::$db, new SecretCipher(random_bytes(SODIUM_CRYPTO_SECRETBOX_KEYBYTES)));
+        $state = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        $nonce = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        $verifier = rtrim(strtr(base64_encode(random_bytes(48)), '+/', '-_'), '=');
+        $redirect = 'https://exqpay.example/api/v1/auth/customer/google/link/callback';
+        $store->create('google', $state, $nonce, $verifier, $redirect, 600, 'link', $customerId);
+        $context = $store->consume('google', $state);
+        self::assertIsArray($context);
+        self::assertSame('link', $context['purpose']);
+        self::assertSame($customerId, $context['customer_id']);
+        self::assertNull($store->consume('google', $state));
+        $this->deleteCustomer($customerId);
+    }
+
+    public function testDatabaseUniquenessConstraintsProtectConcurrentGoogleIdentityLinks(): void
+    {
+        $runner = new MigrationRunner(self::$db, dirname(__DIR__, 3) . '/database/migrations');
+        $runner->migrate();
+        $first = $this->createCustomer();
+        $second = $this->createCustomer();
+        $insert = self::$db->prepare("INSERT INTO customer_oauth_identities (customer_id,provider,provider_subject,provider_email,email_verified,created_at) VALUES (:customer,'google',:subject,'verified@example.test',1,UTC_TIMESTAMP(6))");
+        $insert->execute(['customer' => $first, 'subject' => 'unique-subject-' . bin2hex(random_bytes(8))]);
+        $subject = 'shared-subject-' . bin2hex(random_bytes(8));
+        $insert->execute(['customer' => $first, 'subject' => $subject]);
+        try {
+            $insert->execute(['customer' => $second, 'subject' => $subject]);
+            self::fail('A Google subject must never be linked to two customers.');
+        } catch (\\PDOException) {
+            self::assertTrue(true);
+        }
+        try {
+            $insert->execute(['customer' => $first, 'subject' => 'different-subject-' . bin2hex(random_bytes(8))]);
+            self::fail('A customer must not have two identities for the same provider.');
+        } catch (\\PDOException) {
+            self::assertTrue(true);
+        }
+        self::assertSame(1, (int) self::$db->query("SELECT COUNT(*) FROM customer_oauth_identities WHERE customer_id={$first} AND provider='google'")->fetchColumn());
+        self::$db->prepare('DELETE FROM customer_oauth_identities WHERE customer_id IN (:first,:second)')->execute(['first'=>$first,'second'=>$second]);
+        $this->deleteCustomer($first);
+        $this->deleteCustomer($second);
+    }
+
+    private function createCustomer(): int
+    {
+        $public = strtoupper(substr(bin2hex(random_bytes(16)), 0, 26));
+        $email = 'oauth-' . bin2hex(random_bytes(8)) . '@example.test';
+        $insert = self::$db->prepare("INSERT INTO customers (public_id,email,email_normalized,display_name,status,created_at,updated_at) VALUES (:public,:email,:email,'OAuth test','active',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
+        $insert->execute(['public'=>$public,'email'=>$email]);
+        return (int) self::$db->lastInsertId();
+    }
+
+    private function deleteCustomer(int $id): void
+    {
+        self::$db->prepare('DELETE FROM customers WHERE id=:id')->execute(['id'=>$id]);
     }
 
     public function testMigrationRunnerRejectsModifiedAppliedMigration(): void
