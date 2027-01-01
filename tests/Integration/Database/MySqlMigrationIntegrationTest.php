@@ -7,6 +7,10 @@ use Exqpay\Database\Connection;
 use Exqpay\Database\MigrationRunner;
 use Exqpay\Auth\Customer\OAuth\PdoOAuthStateStore;
 use Exqpay\Security\Mfa\SecretCipher;
+use Exqpay\Security\Principal;
+use Exqpay\Security\SessionStore;
+use Exqpay\Security\SessionToken;
+use Exqpay\Security\StepUpGuard;
 use PDO;
 use PHPUnit\Framework\TestCase;
 
