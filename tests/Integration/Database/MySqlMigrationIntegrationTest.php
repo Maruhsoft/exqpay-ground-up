@@ -101,13 +101,13 @@ final class MySqlMigrationIntegrationTest extends TestCase
         try {
             $insert->execute(['customer' => $second, 'subject' => $subject]);
             self::fail('A Google subject must never be linked to two customers.');
-        } catch (\\PDOException) {
+        } catch (\PDOException) {
             self::assertTrue(true);
         }
         try {
             $insert->execute(['customer' => $first, 'subject' => 'different-subject-' . bin2hex(random_bytes(8))]);
             self::fail('A customer must not have two identities for the same provider.');
-        } catch (\\PDOException) {
+        } catch (\PDOException) {
             self::assertTrue(true);
         }
         self::assertSame(1, (int) self::$db->query("SELECT COUNT(*) FROM customer_oauth_identities WHERE customer_id={$first} AND provider='google'")->fetchColumn());
