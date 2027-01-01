@@ -38,6 +38,7 @@ final class AuthController
     public function login(Request $request, string $type): Response
     {
         if (!$this->validType($type)) return $this->notFound($request);
+        if ($type === 'customer') return Response::failure('OAUTH_REQUIRED', 'Customer sign-in uses Google. Continue with Google to access your account.', 405, [], $request->requestId);
         if (!$this->csrfValid($request, $type)) return $this->csrfFailure($request);
         $body = $request->json();
         if ($body === null) return Response::failure('INVALID_JSON', 'A valid JSON body is required.', 400, [], $request->requestId);
