@@ -120,8 +120,8 @@ final class MySqlMigrationIntegrationTest extends TestCase
     {
         $public = strtoupper(substr(bin2hex(random_bytes(16)), 0, 26));
         $email = 'oauth-' . bin2hex(random_bytes(8)) . '@example.test';
-        $insert = self::$db->prepare("INSERT INTO customers (public_id,email,email_normalized,display_name,status,created_at,updated_at) VALUES (:public,:email,:email,'OAuth test','active',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
-        $insert->execute(['public'=>$public,'email'=>$email]);
+        $insert = self::$db->prepare("INSERT INTO customers (public_id,email,email_normalized,display_name,status,created_at,updated_at) VALUES (:public,:email,:normalized,'OAuth test','active',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
+        $insert->execute(['public'=>$public,'email'=>$email,'normalized'=>$email]);
         return (int) self::$db->lastInsertId();
     }
 
