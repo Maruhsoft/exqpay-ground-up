@@ -75,7 +75,7 @@ final class KycWorkflow
             $this->db->prepare('UPDATE customer_kyc_submissions SET status=:status,reviewed_at=UTC_TIMESTAMP(6),reviewed_by=:admin,decision_reason=:reason,requested_information=:requested,updated_at=UTC_TIMESTAMP(6) WHERE id=:id')->execute(['status'=>$status,'admin'=>$adminId,'reason'=>$decision==='approve'?null:$reason,'requested'=>$decision==='request_info'?$reason:null,'id'=>$submissionId]);
             $this->db->prepare('UPDATE customers SET kyc_status=:status,kyc_level=:level,kyc_reviewed_at=UTC_TIMESTAMP(6),kyc_reviewed_by=:admin,updated_at=UTC_TIMESTAMP(6) WHERE id=:customer')->execute(['status'=>$status==='action_required'?'action_required':$status,'level'=>$decision==='approve'?$level:'none','admin'=>$adminId,'customer'=>$s['customer_id']]);
             $event=['request_info'=>'requested_information','approve'=>'approved','reject'=>'rejected'][$decision];
-            $this->db->prepare('INSERT INTO customer_kyc_review_events(submission_id,admin_id,event_type,reason,created_at) VALUES(:sid,:admin,:event,:reason,UTC_TIMESTAMP(6))')->execute(['sid'=>$submissionId,'admin'=>$adminId,'event'=>$event,'reason'=>$reason?:null]);
+            $this->db->prepare('INSERT INTO customer_kyc_review_events(submission_id,actor_type,actor_id,admin_id,event_type,reason,created_at) VALUES(:sid,'admin',:admin,:admin,:event,:reason,UTC_TIMESTAMP(6))')->execute(['sid'=>$submissionId,'admin'=>$adminId,'event'=>$event,'reason'=>$reason?:null]);
             $this->db->commit();
         }catch(\Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}
     }
