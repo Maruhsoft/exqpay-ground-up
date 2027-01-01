@@ -66,7 +66,7 @@ final class AuthenticationService
 
         $identity = new Principal($type, (int) $principal['id']);
         $mfa = $this->activeMfaMethod($identity);
-        if (($type === 'admin' && (bool) $principal['mfa_required']) && $mfa === null) {
+        if ($type === 'admin' && $mfa === null) {
             throw new RuntimeException('Administrator MFA enrollment is required before login.');
         }
         if ($mfa !== null) {
@@ -103,6 +103,12 @@ final class AuthenticationService
             }
 
             $principal = new Principal($type, (int) $challenge['principal_id']);
+            $identityTable = $type === 'admin' ? 'admins' : 'customers';
+            $statusQuery = $this->db->prepare("SELECT status FROM {$identityTable} WHERE id=:id LIMIT 1");
+            $statusQuery->execute(['id' => $principal->id]);
+            if ($statusQuery->fetchColumn() !== 'active') {
+                throw new RuntimeException('Invalid or expired authentication challenge.');
+            }
             $method = $this->activeMfaMethod($principal);
             if ($method === null) {
                 throw new RuntimeException('MFA is not configured.');
@@ -110,8 +116,8 @@ final class AuthenticationService
             $secret = $this->cipher->decrypt($method['secret_ciphertext']);
             $acceptedStep = Totp::verify($secret, trim($code), null, 1, $method['last_used_step'] === null ? null : (int) $method['last_used_step']);
             if ($acceptedStep !== null) {
-                $mark = $this->db->prepare('UPDATE mfa_methods SET last_used_step=:step WHERE id=:id AND (last_used_step IS NULL OR last_used_step<:step)');
-                $mark->execute(['step' => $acceptedStep, 'id' => $method['id']]);
+                $mark = $this->db->prepare('UPDATE mfa_methods SET last_used_step=:step_update WHERE id=:id AND (last_used_step IS NULL OR last_used_step<:step_compare)');
+                $mark->execute(['step_update' => $acceptedStep, 'step_compare' => $acceptedStep, 'id' => $method['id']]);
                 if ($mark->rowCount() !== 1) {
                     throw new RuntimeException('Invalid or expired authentication challenge.');
                 }
@@ -155,9 +161,9 @@ final class AuthenticationService
         if ($type === 'customer') {
             $statement = $this->db->prepare('SELECT id,password_hash,status,0 AS mfa_required FROM customers WHERE email_normalized=:identifier LIMIT 1');
         } else {
-            $statement = $this->db->prepare('SELECT id,password_hash,status,mfa_required FROM admins WHERE username=:identifier OR LOWER(email)=:identifier LIMIT 1');
+            $statement = $this->db->prepare('SELECT id,password_hash,status,mfa_required FROM admins WHERE username=:username OR LOWER(email)=:email LIMIT 1');
         }
-        $statement->execute(['identifier' => $identifier]);
+        $statement->execute($type === 'admin' ? ['username' => $identifier, 'email' => $identifier] : ['identifier' => $identifier]);
         $row = $statement->fetch(PDO::FETCH_ASSOC);
         return $row ?: null;
     }
