@@ -21,7 +21,7 @@ final class GoogleJwksIdTokenVerifier implements IdTokenVerifier
         if (($claims['iss'] ?? null) !== $issuer || !$this->audience($claims, $audience)
             || !is_int($exp) || !is_int($iat) || $exp < $now - $this->clockSkewSeconds || $iat > $now + $this->clockSkewSeconds || $exp <= $iat
             || !is_string($claims['sub'] ?? null) || $claims['sub'] === ''
-            || !is_string($claims['nonce'] ?? null) || !hash_equals($expectedNonce, $claims['nonce'])) throw new RuntimeException('OpenID Connect token claims failed validation.');
+            || !is_string($claims['nonce'] ?? null) || !hash_equals($expectedNonce, hash('sha256', $claims['nonce'], true))) throw new RuntimeException('OpenID Connect token claims failed validation.');
         if (isset($claims['nbf']) && (!is_int($claims['nbf']) || $claims['nbf'] > $now + $this->clockSkewSeconds)) throw new RuntimeException('OpenID Connect token is not yet valid.');
         return $claims;
     }
