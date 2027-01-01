@@ -1,25 +1,28 @@
-# Customer OAuth design
+# Customer Google OAuth implementation
 
-## Boundary
+## Authentication boundary
 
-OAuth is a customer identity mechanism only. Administrator authentication remains local username/email plus password and mandatory TOTP MFA, with the initial administrator created through the one-time trusted CLI provisioning process. No administrator OAuth routes, provider identities, or provider registry are permitted.
+Customer sign-in uses Google OpenID Connect only at launch. The provider registry is customer-scoped and extensible. Administrator authentication remains local username/email plus password and mandatory TOTP MFA, with initial administrator creation through the trusted CLI provisioner. There are no administrator OAuth routes, provider identities or registry access.
 
-## Provider extensibility
+## Implemented flow
 
-The customer OAuth registry accepts implementations of `OAuthProvider`. Google is the only provider enabled at launch. Adding another provider requires an explicit implementation and configuration; the registry does not automatically enable providers.
+1. The customer begins at `GET /api/v1/auth/customer/google/start`. The server creates random state, nonce and PKCE verifier and returns Google's authorization URL.
+2. State and nonce are SHA-256 hashed in the database; the PKCE verifier is encrypted at rest. State expires and is atomically consumed once.
+3. Google redirects to the configured `GOOGLE_OAUTH_REDIRECT_URI` callback. The server exchanges the code over a bounded HTTPS client with TLS verification and redirects disabled.
+4. The ID token is verified using Google's JWKS and RS256. Issuer, audience/authorized party, expiry, issued-at, not-before, subject and the stored nonce hash are checked. Only verified email claims are accepted.
+5. Identities are resolved by the unique `(provider, provider_subject)` pair. New customer and identity rows are created transactionally. An existing customer with the same email is never silently linked; the sign-in is rejected pending an authenticated account-linking flow.
+6. A customer-only session and CSRF cookie are issued. The browser is redirected to the customer portal. Admin session tables and authentication services are not used by this flow.
 
-## Google OIDC flow
+## Security properties
 
-- The Google adapter uses the authorization-code flow, S256 PKCE, state, nonce, exact configured redirect URI and only openid/email/profile scopes.
-- State and nonce are stored as SHA-256 hashes. The PKCE verifier is encrypted at rest and has a short, one-time lifetime.
-- Callback state must be atomically consumed before code exchange.
-- ID tokens must be verified against Google's current JWKS. The verifier must allow only RS256 and validate signature, issuer, audience, expiry, issued-at, nonce and subject.
-- A verified email is required for first-time identity creation. Never link an OAuth identity to an existing account by email alone; linking requires an authenticated customer session and recent step-up proof.
-- Resolve identities by the unique provider + subject pair. Create customer and provider link transactionally, then issue a customer-only session.
-- Never log access tokens, ID tokens, authorization codes or secrets.
+- Authorization Code + PKCE S256, state and nonce.
+- Fixed Google token/JWKS destinations, HTTPS-only, verified TLS, bounded timeouts and response size, no redirects.
+- RS256 only; signature and OIDC claim validation.
+- One-time, expiring state consumption; encrypted PKCE verifier; hashed state and nonce.
+- No email-only account linking.
+- Customer session issuance only; administrator authentication remains independent.
+- Customer password-login API is disabled. Customer MFA management remains available after Google sign-in.
 
-## Current implementation boundary
+## Remaining release work
 
-Implemented: customer-only provider contracts and registry, Google authorization URL construction with state/nonce/PKCE, token exchange adapter contract, encrypted one-time state persistence, and additive customer OAuth identity schema.
-
-Still required before production: concrete hardened HTTP client, JWKS cache and cryptographic ID-token verifier, OAuth flow coordinator and callback controller, identity creation/account-linking use cases, customer session issuance integration, administrator lost-device recovery workflow, and browser acceptance tests. Google sign-in must not be advertised as functional until those pieces and their tests are complete.
+The code path is wired, but production readiness still requires a complete CI pass on the final branch head, MySQL integration coverage for state replay/concurrency and identity uniqueness, end-to-end browser tests against a configured Google OAuth client, and implementation of authenticated account linking with recent step-up MFA. Do not advertise sign-in as production-ready until these checks pass.
