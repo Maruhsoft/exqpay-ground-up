@@ -11,7 +11,7 @@ use RuntimeException;
 
 final class CustomerOAuthController
 {
-    public function __construct(private CustomerOAuthService $oauth, private int $sessionLifetimeSeconds = 43200) {}
+    public function __construct(private CustomerOAuthService $oauth, private SessionStore $sessions, private StepUpGuard $stepUp, private int $sessionLifetimeSeconds = 43200) {}
 
     public function start(Request $request): Response
     {
@@ -52,6 +52,61 @@ final class CustomerOAuthController
         } catch (RuntimeException) {
             return Response::redirect('/auth/customer?oauth=failed',303,['Set-Cookie'=>$clearState]);
         }
+    }
+
+    public function linkStart(Request $request): Response
+    {
+        if (!CsrfToken::matches($this->cookieValue($request, ($this->secure() ? '__Host-' : '') . 'exqpay_csrf_customer'), $request->header('x-csrf-token'))) {
+            return Response::failure('CSRF_FAILED', 'The request could not be verified.', 403, [], $request->requestId);
+        }
+        $token = $this->sessionToken($request);
+        $principal = $token === null ? null : $this->sessions->resolve('customer', $token);
+        if (!$principal instanceof Principal) return Response::failure('UNAUTHENTICATED', 'Sign in is required.', 401, [], $request->requestId);
+        try {
+            $this->stepUp->requireRecentMfa('customer', $token);
+            $redirect = getenv('GOOGLE_OAUTH_LINK_REDIRECT_URI') ?: '';
+            if (!is_string($redirect) || $redirect === '') throw new RuntimeException('Google account-link callback is not configured.');
+            $result = $this->oauth->beginLink('google', $redirect, $principal->id);
+            $cookieName = ($this->secure() ? '__Host-' : '') . 'exqpay_oauth_link_state';
+            return Response::providerRedirect($result['authorization_url'], ['Set-Cookie' => $this->cookie($cookieName, $result['state'], ['secure'=>$this->secure(),'samesite'=>'Lax'], 600, true)]);
+        } catch (RuntimeException) {
+            return Response::failure('OAUTH_LINK_UNAVAILABLE', 'Google linking requires a recent MFA verification and a configured callback.', 403, [], $request->requestId);
+        }
+    }
+
+    public function linkCallback(Request $request): Response
+    {
+        $query = $request->query;
+        $secure = $this->secure();
+        $stateCookie = ($secure ? '__Host-' : '') . 'exqpay_oauth_link_state';
+        $browserState = $this->cookieValue($request, $stateCookie);
+        $clearState = $this->cookie($stateCookie, '', ['secure'=>$secure,'samesite'=>'Lax'], 0, true);
+        $token = $this->sessionToken($request);
+        $principal = $token === null ? null : $this->sessions->resolve('customer', $token);
+        $code = $query['code'] ?? null;
+        $state = $query['state'] ?? null;
+        if (!$principal instanceof Principal || !is_string($code) || !is_string($state)
+            || $browserState === null || !hash_equals($browserState, $state)) {
+            return Response::redirect('/customer/security?google_link=failed', 303, ['Set-Cookie'=>$clearState]);
+        }
+        try {
+            $this->stepUp->requireRecentMfa('customer', $token);
+            $this->oauth->completeLink('google', $code, $state, $principal->id);
+            return Response::redirect('/customer/security?google_link=success', 303, ['Set-Cookie'=>$clearState]);
+        } catch (RuntimeException) {
+            return Response::redirect('/customer/security?google_link=failed', 303, ['Set-Cookie'=>$clearState]);
+        }
+    }
+
+    private function sessionToken(Request $request): ?string
+    {
+        $name = SessionCookiePolicy::customer($this->secure())['name'];
+        return $this->cookieValue($request, $name);
+    }
+
+    private function secure(): bool
+    {
+        return getenv('SESSION_SECURE_COOKIE') === 'true' || getenv('APP_ENV') === 'production';
     }
 
     private function callbackUri(): string
