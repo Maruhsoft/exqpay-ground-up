@@ -9,7 +9,7 @@ final class Connection
 {
     public static function fromEnvironment(): PDO
     {
-        $host = self::required('DB_HOST');
+        if (getenv('DB_PURPOSE') !== 'exqpay_v2') {\n            throw new RuntimeException('DB_PURPOSE must be set to exqpay_v2; legacy database connections are blocked.');\n        }\n\n        $host = self::required('DB_HOST');
         $database = self::required('DB_NAME');
         $username = self::required('DB_USER');
         $password = (string) (getenv('DB_PASSWORD') ?: '');
