@@ -24,13 +24,16 @@ final class Response
         ], $status);
     }
 
-    /** @param array<string, mixed> $fields */
+    /** @param array<string, mixed> $fields
+     *  @param array<string, string> $headers
+     */
     public static function failure(
         string $code,
         string $message,
         int $status,
         array $fields = [],
-        ?string $requestId = null
+        ?string $requestId = null,
+        array $headers = []
     ): self {
         $error = ['code' => $code, 'message' => $message];
         if ($fields !== []) {
@@ -41,19 +44,27 @@ final class Response
             'success' => false,
             'error' => $error,
             'meta' => ['request_id' => $requestId ?? bin2hex(random_bytes(16))],
-        ], $status);
+        ], $status, $headers);
     }
 
-    /** @param array<string, mixed> $payload */
+    /** @param array<string, mixed> $payload
+     *  @param array<string, string> $headers
+     */
     public static function json(array $payload, int $status = 200, array $headers = []): self
     {
         $body = json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
 
-        return new self(
-            $status,
-            ['Content-Type' => 'application/json; charset=utf-8', 'Cache-Control' => 'no-store'] + $headers,
-            $body
-        );
+        $securityHeaders = [
+            'Content-Type' => 'application/json; charset=utf-8',
+            'Cache-Control' => 'no-store',
+            'X-Content-Type-Options' => 'nosniff',
+            'X-Frame-Options' => 'DENY',
+            'Referrer-Policy' => 'strict-origin-when-cross-origin',
+            'Permissions-Policy' => 'camera=(), microphone=(), geolocation=()',
+            'Content-Security-Policy' => "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+        ];
+
+        return new self($status, $headers + $securityHeaders, $body);
     }
 
     public function send(): void
@@ -73,5 +84,11 @@ final class Response
     public function body(): string
     {
         return $this->body;
+    }
+
+    /** @return array<string, string> */
+    public function headers(): array
+    {
+        return $this->headers;
     }
 }
