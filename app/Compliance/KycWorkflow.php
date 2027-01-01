@@ -34,17 +34,19 @@ final class KycWorkflow
             }
             if(!isset($uploads['identity_front'])) throw new RuntimeException('Upload the front of your identity document.');
             $this->db->beginTransaction();
-            $lock=$this->db->prepare('SELECT kyc_status FROM customers WHERE id=:id FOR UPDATE');$lock->execute(['id'=>$customerId]);
-            if($lock->fetchColumn()===false) throw new RuntimeException('Customer not found.');
+            $lock=$this->db->prepare('SELECT kyc_status FROM customers WHERE id=:id FOR UPDATE');$lock->execute(['id'=>$customerId]);$current=$lock->fetchColumn();
+            if($current===false) throw new RuntimeException('Customer not found.');
+            if(!in_array($current,['not_started','action_required','rejected'],true)) throw new RuntimeException('A submission is already under review or verification is already complete.');
             $n=$this->db->prepare('SELECT COALESCE(MAX(submission_number),0)+1 FROM customer_kyc_submissions WHERE customer_id=:id');$n->execute(['id'=>$customerId]);$numbering=(int)$n->fetchColumn();
             $this->db->prepare("UPDATE customer_kyc_submissions SET status='superseded',updated_at=UTC_TIMESTAMP(6) WHERE customer_id=:id AND status IN ('pending','action_required')")->execute(['id'=>$customerId]);
             $insert=$this->db->prepare("INSERT INTO customer_kyc_submissions(customer_id,submission_number,status,legal_name,date_of_birth,country_code,residential_address,document_type,document_number_ciphertext,document_number_fingerprint,submitted_at,created_at,updated_at) VALUES(:customer,:num,'pending',:name,:dob,:country,:address,:type,:cipher,:fingerprint,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
-            $insert->execute(['customer'=>$customerId,'num'=>$numbering,'name'=>$legal,'dob'=>$dob,'country'=>$country,'address'=>$address,'type'=>$type,'cipher'=>$this->cipher->encrypt($number),'fingerprint'=>hash('sha256',strtolower($number),true)]);
+            $insert->execute(['customer'=>$customerId,'num'=>$numbering,'name'=>$legal,'dob'=>$dob,'country'=>$country,'address'=>$address,'type'=>$type,'cipher'=>$this->cipher->encrypt($number),'fingerprint'=>hash_hmac('sha256',strtolower($number),(string)getenv('BANK_ACCOUNT_FINGERPRINT_KEY'),true)]);
             $submission=(int)$this->db->lastInsertId();
             foreach($uploads as $kind=>$f) {
                 $this->db->prepare('INSERT INTO customer_kyc_documents(submission_id,document_kind,storage_key,original_filename,detected_mime,byte_size,sha256,uploaded_at) VALUES(:sid,:kind,:key,:name,:mime,:size,:hash,UTC_TIMESTAMP(6))')->execute(['sid'=>$submission,'kind'=>$kind,'key'=>$f['key'],'name'=>$f['filename'],'mime'=>$f['mime'],'size'=>$f['size'],'hash'=>hex2bin($f['sha256'])]);
             }
             $this->db->prepare("UPDATE customers SET kyc_status='pending',kyc_level='none',updated_at=UTC_TIMESTAMP(6) WHERE id=:id")->execute(['id'=>$customerId]);
+            $this->db->prepare("INSERT INTO customer_kyc_review_events(submission_id,actor_type,actor_id,event_type,reason,created_at) VALUES(:sid,'customer',:actor,'submitted',NULL,UTC_TIMESTAMP(6))")->execute(['sid'=>$submission,'actor'=>$customerId]);
             $this->db->commit();return $submission;
         } catch(\Throwable $e) {
             if($this->db->inTransaction())$this->db->rollBack();
@@ -90,5 +92,6 @@ final class KycWorkflow
         $q=$this->db->prepare('SELECT id,document_kind,storage_key,original_filename,detected_mime,byte_size FROM customer_kyc_documents WHERE submission_id=:id AND deleted_at IS NULL ORDER BY id');$q->execute(['id'=>$submissionId]);return $q->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    private function validDate(string $value):bool{$date=\\DateTimeImmutable::createFromFormat('!Y-m-d',$value);return $date!==false&&$date->format('Y-m-d')===$value;}
     private function required(array $data,string $key,int $max):string{$v=trim((string)($data[$key]??''));if($v===''||strlen($v)>$max)throw new RuntimeException('Required identity information is missing or invalid.');return $v;}
 }
