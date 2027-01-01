@@ -27,6 +27,17 @@ Permission codes are stable backend identifiers, e.g. customers.read, customers.
 
 TOTP verification uses a narrow time window and rejects already accepted time steps. Recovery codes are single-use and compared using password verification. MFA secrets use authenticated encryption; key versioning and key rotation are required. The current SecretCipher is a low-level sodium secretbox primitive; production composition must source a dedicated key from the secret manager and persist key_version alongside ciphertext.
 
+## Implemented application primitives
+
+- `AuthenticationService` isolates customer email login from administrator username/email login, uses generic credential failures, records attempts and requires administrator MFA.
+- MFA login challenges are opaque, hashed at rest, expire after five minutes, and are consumed once. Completion rechecks account status and active MFA configuration.
+- TOTP verification rejects replayed time steps. Recovery codes are password-hashed, individually consumed and only returned once at enrollment confirmation.
+- `MfaService` supports pending enrollment, confirmation, recovery-code issuance and customer MFA disablement. Administrator MFA cannot be disabled through this service; customer sessions are revoked when MFA is disabled.
+- `SessionStore` enforces principal status, absolute expiry, idle expiry and revocation using separate customer/admin tables.
+- `StepUpGuard` checks the session's recent MFA timestamp for sensitive actions.
+- `CsrfToken` provides cryptographically random synchronizer tokens and constant-time comparison.
+- `MfaCipherFactory` expects `MFA_ENCRYPTION_KEY` as base64-encoded 32-byte key material. Generate a key with `php -r 'echo base64_encode(random_bytes(SODIUM_CRYPTO_SECRETBOX_KEYBYTES)), PHP_EOL;'` and store it in a secret manager, never in source control.
+
 ## Operational requirements before enabling login
 
 - Add request-level rate limits by identifier and IP, generic login errors, and enumeration-resistant response timing.
