@@ -7,6 +7,7 @@ use Exqpay\Auth\Customer\OAuth\GoogleOidcProvider;
 use Exqpay\Auth\Customer\OAuth\NativeOAuthHttpClient;
 use Exqpay\Auth\Customer\OAuth\OAuthProviderRegistry;
 use Exqpay\Auth\Customer\OAuth\PdoOAuthStateStore;
+use Exqpay\Config\Environment;
 use Exqpay\Database\Connection;
 use Exqpay\Http\Controller\AuthController;
 use Exqpay\Http\Controller\CustomerOAuthController;
