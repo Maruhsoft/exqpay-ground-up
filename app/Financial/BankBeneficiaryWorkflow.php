@@ -7,7 +7,7 @@ use RuntimeException;
 
 final class BankBeneficiaryWorkflow
 {
-    public function __construct(private PDO $db,private \Exqpay\Security\SecretCipher $cipher){}
+    public function __construct(private PDO $db,private \Exqpay\Security\Mfa\SecretCipher $cipher){}
 
     public function add(int $customerId,array $d):int
     {
