@@ -7,6 +7,8 @@ use Exqpay\Http\Response;
 use Exqpay\Security\Auth\AuthenticationService;
 use Exqpay\Security\Auth\AuthResult;
 use Exqpay\Security\CsrfToken;
+use Exqpay\Security\Mfa\MfaService;
+use Exqpay\Security\Principal;
 use Exqpay\Security\SessionCookiePolicy;
 use Exqpay\Security\SessionStore;
 use RuntimeException;
@@ -16,6 +18,7 @@ final class AuthController
     public function __construct(
         private AuthenticationService $authentication,
         private SessionStore $sessions,
+        private MfaService $mfa,
         private int $sessionLifetimeSeconds = 43200
     ) {}
 
@@ -128,6 +131,75 @@ final class AuthController
                 $this->cookie($this->csrfCookieName($type), $csrf, $csrfPolicy, $this->sessionLifetimeSeconds, false),
             ],
         ]);
+    }
+
+    public function beginMfaEnrollment(Request $request, string $type): Response
+    {
+        if ($type !== 'customer') return $this->notFound($request);
+        if (!$this->csrfValid($request, $type)) return $this->csrfFailure($request);
+        $principal = $this->authenticatedPrincipal($request, $type);
+        if ($principal === null) return Response::failure('UNAUTHENTICATED', 'Authentication is required.', 401, [], $request->requestId);
+        $body = $request->json() ?? [];
+        $label = is_string($body['account_label'] ?? null) && trim($body['account_label']) !== ''
+            ? trim($body['account_label'])
+            : 'Exqpay customer ' . $principal->id;
+        try {
+            return Response::json([
+                'success' => true,
+                'data' => $this->mfa->beginEnrollment($principal, $label),
+                'meta' => ['request_id' => $request->requestId],
+            ], 200);
+        } catch (RuntimeException) {
+            return Response::failure('MFA_ENROLLMENT_UNAVAILABLE', 'MFA enrollment could not be started.', 409, [], $request->requestId);
+        }
+    }
+
+    public function confirmMfaEnrollment(Request $request, string $type): Response
+    {
+        if ($type !== 'customer') return $this->notFound($request);
+        if (!$this->csrfValid($request, $type)) return $this->csrfFailure($request);
+        $principal = $this->authenticatedPrincipal($request, $type);
+        if ($principal === null) return Response::failure('UNAUTHENTICATED', 'Authentication is required.', 401, [], $request->requestId);
+        $body = $request->json() ?? [];
+        $code = is_string($body['code'] ?? null) ? $body['code'] : '';
+        try {
+            $codes = $this->mfa->confirmEnrollment($principal, $code);
+            return Response::json([
+                'success' => true,
+                'data' => ['status' => 'enabled', 'recovery_codes' => $codes],
+                'meta' => ['request_id' => $request->requestId],
+            ], 200);
+        } catch (RuntimeException) {
+            return Response::failure('MFA_CONFIRMATION_FAILED', 'The authenticator code could not be verified.', 422, [], $request->requestId);
+        }
+    }
+
+    public function disableMfa(Request $request, string $type): Response
+    {
+        if ($type !== 'customer') return $this->notFound($request);
+        if (!$this->csrfValid($request, $type)) return $this->csrfFailure($request);
+        $principal = $this->authenticatedPrincipal($request, $type);
+        if ($principal === null) return Response::failure('UNAUTHENTICATED', 'Authentication is required.', 401, [], $request->requestId);
+        $body = $request->json() ?? [];
+        $code = is_string($body['code'] ?? null) ? $body['code'] : '';
+        try {
+            $this->mfa->disable($principal, $code);
+            $policy = SessionCookiePolicy::customer($this->secureCookies());
+            return Response::json([
+                'success' => true,
+                'data' => ['status' => 'disabled', 'reauthentication_required' => true],
+                'meta' => ['request_id' => $request->requestId],
+            ], 200, ['Set-Cookie' => $this->cookie($policy['name'], '', $policy, 0, true)]);
+        } catch (RuntimeException) {
+            return Response::failure('MFA_DISABLE_FAILED', 'MFA could not be disabled. Verify your current authenticator code.', 403, [], $request->requestId);
+        }
+    }
+
+    private function authenticatedPrincipal(Request $request, string $type): ?Principal
+    {
+        $policy = SessionCookiePolicy::$type($this->secureCookies());
+        $token = $this->cookieValue($request, $policy['name']);
+        return $token === null ? null : $this->sessions->resolve($type, $token);
     }
 
     private function csrfValid(Request $request, string $type): bool
