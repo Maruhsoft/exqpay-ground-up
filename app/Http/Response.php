@@ -67,6 +67,21 @@ final class Response
         return new self($status, $headers + $securityHeaders, $body);
     }
 
+    /** @param array<string, string|list<string>> $headers */
+    public static function redirect(string $location, int $status = 303, array $headers = []): self
+    {
+        if (!in_array($status, [302, 303, 307, 308], true) || !str_starts_with($location, '/')) {
+            throw new \\InvalidArgumentException('Invalid same-origin redirect.');
+        }
+        return new self($status, $headers + [
+            'Location' => $location,
+            'Cache-Control' => 'no-store',
+            'X-Content-Type-Options' => 'nosniff',
+            'Referrer-Policy' => 'no-referrer',
+            'X-Frame-Options' => 'DENY',
+        ], '');
+    }
+
     public function send(): void
     {
         http_response_code($this->status);
