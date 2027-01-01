@@ -82,6 +82,25 @@ final class Response
         ], '');
     }
 
+    public static function providerRedirect(string $location): self
+    {
+        $parts = parse_url($location);
+        if (!is_array($parts) || ($parts['scheme'] ?? '') !== 'https'
+            || strtolower((string) ($parts['host'] ?? '')) !== 'accounts.google.com'
+            || ($parts['path'] ?? '') !== '/o/oauth2/v2/auth'
+            || isset($parts['user']) || isset($parts['pass']) || isset($parts['port'])
+            || preg_match('/[\\r\\n\\x00-\\x1F]/', $location)) {
+            throw new \\InvalidArgumentException('Invalid Google authorization redirect.');
+        }
+        return new self(302, [
+            'Location' => $location,
+            'Cache-Control' => 'no-store',
+            'Referrer-Policy' => 'no-referrer',
+            'X-Content-Type-Options' => 'nosniff',
+            'X-Frame-Options' => 'DENY',
+        ], '');
+    }
+
     public function send(): void
     {
         http_response_code($this->status);
