@@ -37,7 +37,7 @@ final class AuthenticationService
         if (!in_array($type, ['customer', 'admin'], true)) {
             throw new \InvalidArgumentException('Invalid authentication boundary.');
         }
-        $identifier = trim(mb_strtolower($identifier));
+        $identifier = strtolower(trim($identifier));
         if ($identifier === '' || $password === '' || strlen($password) > 4096) {
             throw new RuntimeException('Invalid credentials.');
         }
