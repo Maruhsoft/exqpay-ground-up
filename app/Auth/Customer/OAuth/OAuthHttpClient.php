@@ -9,5 +9,5 @@ interface OAuthHttpClient
     public function postForm(string $url, array $form, array $headers = []): array;
 
     /** @return array<string,mixed> */
-    public function getJson(string $url): array;
+    public function getJson(string $url, array $headers = []): array;
 }
