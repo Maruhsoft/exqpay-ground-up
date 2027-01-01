@@ -96,7 +96,6 @@ final class MySqlMigrationIntegrationTest extends TestCase
         $first = $this->createCustomer();
         $second = $this->createCustomer();
         $insert = self::$db->prepare("INSERT INTO customer_oauth_identities (customer_id,provider,provider_subject,provider_email,email_verified,created_at) VALUES (:customer,'google',:subject,'verified@example.test',1,UTC_TIMESTAMP(6))");
-        $insert->execute(['customer' => $first, 'subject' => 'unique-subject-' . bin2hex(random_bytes(8))]);
         $subject = 'shared-subject-' . bin2hex(random_bytes(8));
         $insert->execute(['customer' => $first, 'subject' => $subject]);
         try {
