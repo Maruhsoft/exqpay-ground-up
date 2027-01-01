@@ -130,6 +130,24 @@ final class MySqlMigrationIntegrationTest extends TestCase
         self::$db->prepare('DELETE FROM customers WHERE id=:id')->execute(['id'=>$id]);
     }
 
+    public function testSessionStepUpLifecycleCanBeMarkedAndRevoked(): void
+    {
+        $runner = new MigrationRunner(self::$db, dirname(__DIR__, 3) . '/database/migrations');
+        $runner->migrate();
+        $customerId = $this->createCustomer();
+        $sessions = new SessionStore(self::$db, 1800);
+        $token = SessionToken::issue();
+        $expires = new \\DateTimeImmutable('+1 hour');
+        $sessions->create(new Principal('customer', $customerId), $token, $expires);
+        $guard = new StepUpGuard(self::$db, 300);
+        self::assertFalse($guard->hasRecentMfa('customer', $token));
+        self::assertTrue($sessions->markMfaVerified('customer', $token, new \\DateTimeImmutable('now', new \\DateTimeZone('UTC'))));
+        self::assertTrue($guard->hasRecentMfa('customer', $token));
+        $sessions->revoke('customer', $token);
+        self::assertFalse($guard->hasRecentMfa('customer', $token));
+        $this->deleteCustomer($customerId);
+    }
+
     public function testMigrationRunnerRejectsModifiedAppliedMigration(): void
     {
         $directory = sys_get_temp_dir() . '/exqpay-migrations-' . bin2hex(random_bytes(6));
