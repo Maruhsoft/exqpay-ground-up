@@ -43,9 +43,14 @@ final class ComplianceController
     {
         $p=$this->admin($r,'kyc.review',true);if(!$p)return $this->denied($r);$b=$r->json()??[];try{$this->kyc->review((int)($b['submission_id']??0),$p->id,(string)($b['decision']??''),(string)($b['reason']??''),(string)($b['level']??'standard'));return Response::success(['status'=>'review_saved'],200,$r->requestId);}catch(RuntimeException $e){return $this->error($r,'KYC_REVIEW_FAILED',$e->getMessage(),422);}
     }
+    public function adminKycDocuments(Request $r):Response
+    {
+        $p=$this->admin($r,'kyc.read',true);if(!$p)return $this->denied($r);
+        return Response::success(['items'=>$this->kyc->documentMetadata((int)($r->query['submission_id']??0))],200,$r->requestId);
+    }
     public function adminKycDocument(Request $r):Response
     {
-        $p=$this->admin($r,'kyc.read');if(!$p)return $this->denied($r);$id=(int)($r->query['id']??0);
+        $p=$this->admin($r,'kyc.read',true);if(!$p)return $this->denied($r);$id=(int)($r->query['id']??0);
         try{$q=$this->kyc->documents((int)($r->query['submission_id']??0));$doc=null;foreach($q as $item)if((int)$item['id']===$id)$doc=$item;if(!$doc)return $this->error($r,'NOT_FOUND','Document not found.',404);$bytes=$this->documents->read((string)$doc['storage_key']);return new Response(200,['Content-Type'=>$doc['detected_mime'],'Content-Length'=>(string)strlen($bytes),'Content-Disposition'=>'inline; filename="kyc-document"','Cache-Control'=>'no-store','X-Content-Type-Options'=>'nosniff','Content-Security-Policy'=>"default-src 'none'; sandbox"],$bytes);}catch(RuntimeException){return $this->error($r,'DOCUMENT_UNAVAILABLE','The document could not be retrieved.',404);}
     }
     public function customerBankAccounts(Request $r):Response{$p=$this->customer($r);if(!$p)return $this->unauth($r);return Response::success(['items'=>$this->banks->customerAccounts($p->id)],200,$r->requestId);}
