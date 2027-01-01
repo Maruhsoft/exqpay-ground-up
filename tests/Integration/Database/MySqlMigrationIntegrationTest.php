@@ -166,6 +166,8 @@ final class MySqlMigrationIntegrationTest extends TestCase
             self::assertSame(0,(int)$balances['reserved_minor']);
             self::assertSame(8,(int)self::$db->query("SELECT COUNT(*) FROM ledger_entries le JOIN ledger_transactions lt ON lt.id=le.transaction_id WHERE lt.idempotency_key LIKE 'withdrawal:%' AND lt.idempotency_key LIKE '%".$first['reference']."%' OR lt.idempotency_key LIKE '%".$second['reference']."%'")->fetchColumn());
             self::assertSame('BANK-REF-INTEGRATION-001',(string)self::$db->query("SELECT payout_reference FROM withdrawal_requests WHERE id=".(int)$second['id'])->fetchColumn());
+            $unbalanced=(int)self::$db->query("SELECT COUNT(*) FROM (SELECT le.transaction_id,COUNT(*) entries,SUM(CASE WHEN le.entry_type='debit' THEN le.amount_minor ELSE -le.amount_minor END) net FROM ledger_entries le JOIN ledger_transactions lt ON lt.id=le.transaction_id WHERE lt.idempotency_key LIKE 'withdrawal:%' AND (lt.idempotency_key LIKE '%".$first['reference']."%' OR lt.idempotency_key LIKE '%".$second['reference']."%') GROUP BY le.transaction_id HAVING entries<>2 OR net<>0) journal_errors")->fetchColumn();
+            self::assertSame(0,$unbalanced,'Every withdrawal journal must contain equal debit and credit entries.');
         } finally {
             self::$db->prepare('DELETE FROM withdrawal_events WHERE withdrawal_id IN (SELECT id FROM withdrawal_requests WHERE customer_id=:id)')->execute(['id'=>$customerId]);
             self::$db->prepare('DELETE FROM withdrawal_requests WHERE customer_id=:id')->execute(['id'=>$customerId]);
