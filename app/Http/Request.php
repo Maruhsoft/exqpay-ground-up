@@ -24,7 +24,18 @@ final class Request
         string $rawBody = '',
         ?string $requestId = null
     ): self {
-        return new self(strtoupper($method), $path, $headers, $rawBody, $requestId ?? bin2hex(random_bytes(16)));
+        $normalizedHeaders = [];
+        foreach ($headers as $name => $value) {
+            $normalizedHeaders[strtolower($name)] = trim($value);
+        }
+
+        return new self(
+            strtoupper(trim($method)),
+            self::normalizePath($path),
+            $normalizedHeaders,
+            $rawBody,
+            $requestId ?? bin2hex(random_bytes(16))
+        );
     }
 
     public static function fromGlobals(): self
@@ -41,16 +52,28 @@ final class Request
             $headers['content-type'] = $_SERVER['CONTENT_TYPE'];
         }
 
+        $contentLength = filter_var($_SERVER['CONTENT_LENGTH'] ?? 0, FILTER_VALIDATE_INT);
+        if ($contentLength !== false && $contentLength > 1_048_576) {
+            throw new RequestTooLargeException();
+        }
+
+        $body = file_get_contents('php://input', false, null, 0, 1_048_577);
+        if ($body === false) {
+            $body = '';
+        }
+        if (strlen($body) > 1_048_576) {
+            throw new RequestTooLargeException();
+        }
+
         $uri = (string) ($_SERVER['REQUEST_URI'] ?? '/');
         $path = parse_url($uri, PHP_URL_PATH);
         $path = is_string($path) && $path !== '' ? $path : '/';
 
-        return new self(
-            strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')),
+        return self::fromValues(
+            (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'),
             $path,
             $headers,
-            (string) file_get_contents('php://input'),
-            bin2hex(random_bytes(16))
+            $body
         );
     }
 
@@ -73,5 +96,19 @@ final class Request
         }
 
         return is_array($decoded) ? $decoded : null;
+    }
+
+    private static function normalizePath(string $path): string
+    {
+        if ($path === '' || $path[0] !== '/' || str_contains($path, "\0")) {
+            throw new \InvalidArgumentException('Invalid request path.');
+        }
+
+        $normalized = preg_replace('#/+#', '/', $path);
+        if (!is_string($normalized)) {
+            throw new \InvalidArgumentException('Invalid request path.');
+        }
+
+        return $normalized === '/' ? '/' : rtrim($normalized, '/');
     }
 }
