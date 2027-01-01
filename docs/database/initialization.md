@@ -1,10 +1,10 @@
 # Exqpay v2 database initialization
 
-This guide applies only to the isolated Exqpay v2 database. It must not be run against the legacy Exqpay production database.
+This guide applies only to the isolated Exqpay v2 database. Never point it at the legacy Exqpay production database.
 
 ## Environment
 
-Configure the application environment from a secret manager or protected server environment. Set:
+Configure protected environment variables:
 
 - `DB_PURPOSE=exqpay_v2` — mandatory safety assertion enforced by the PDO connection factory.
 - `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`.
@@ -17,27 +17,27 @@ Generate the MFA key once and store it securely:
 php -r 'echo base64_encode(random_bytes(SODIUM_CRYPTO_SECRETBOX_KEYBYTES)), PHP_EOL;'
 ```
 
-Do not regenerate this key casually: existing MFA ciphertext depends on it. Key rotation requires a versioned re-encryption procedure.
+Existing MFA ciphertext depends on this key. Do not regenerate it without a planned, versioned re-encryption procedure.
 
-## Initialize schema
+## Apply schema migrations
 
-Create a dedicated, empty MySQL 8 database and a least-privilege application user. Then apply the numbered SQL files in order:
-
-1. `database/migrations/0001_identity_security_foundation.sql`
-2. `database/migrations/0002_authentication_challenges.sql`
-3. `database/seeds/0001_admin_roles_permissions.sql`
-
-Example, after selecting the v2 database and credentials in your protected shell:
+Provision a dedicated, empty MySQL 8 database and least-privilege migration credentials. Run:
 
 ```sh
-mysql --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USER" --password "$DB_NAME" < database/migrations/0001_identity_security_foundation.sql
-mysql --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USER" --password "$DB_NAME" < database/migrations/0002_authentication_challenges.sql
+php bin/migrate.php
+```
+
+The runner creates `schema_migrations`, acquires a MySQL advisory lock, applies numbered SQL files in lexical order, records SHA-256 checksums and refuses to run an applied migration whose contents have changed. Add a new numbered migration for every schema change; never edit a migration already applied to an environment.
+
+MySQL DDL can implicitly commit. If a migration fails partway through, inspect the v2 schema and migration file before retrying; do not delete tracking rows or blindly rerun partially applied DDL. Back up the v2 database before schema changes.
+
+Seed initial administrator roles and permissions after migrations:
+
+```sh
 mysql --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USER" --password "$DB_NAME" < database/seeds/0001_admin_roles_permissions.sql
 ```
 
-The migrations contain DDL and MySQL may implicitly commit DDL statements. Back up the empty v2 database before schema changes and inspect any partially applied migration before retrying it.
-
-## Provision the first administrator
+## One-time administrator provisioning
 
 After schema and RBAC seed initialization, run from a trusted server terminal:
 
@@ -45,14 +45,11 @@ After schema and RBAC seed initialization, run from a trusted server terminal:
 php bin/provision-admin.php <username> <email>
 ```
 
-The command prompts for a password, creates the owner role assignment, enables mandatory TOTP MFA, and prints the authenticator secret and one-time recovery codes once. Store them securely. It does not create a default password or public HTTP setup route.
+The command is intended for one-time initial owner creation. There is no public administrator signup or OAuth route. Admin login uses local credentials plus mandatory TOTP MFA. Keep the provisioner restricted to trusted operators and verify it refuses to create a second initial owner.
 
-## Authentication endpoints
+## Authentication direction
 
-- `GET /api/v1/auth/customer/csrf` and `GET /api/v1/auth/admin/csrf`
-- `POST /api/v1/auth/{customer|admin}/login`
-- `POST /api/v1/auth/{customer|admin}/mfa/verify`
-- `POST /api/v1/auth/{customer|admin}/logout`
-- Customer MFA management: `POST /api/v1/auth/customer/mfa/enroll`, `/confirm`, `/disable`.
-
-All POST endpoints require the corresponding CSRF cookie and `X-CSRF-Token` header. Session cookies are separate, HttpOnly, and host-only in secure deployments. Admin login always requires a configured TOTP factor or one-time recovery code.
+- Customer sign-in and registration use Google OAuth only at launch.
+- Provider integrations must use a provider registry/adapter boundary so additional OAuth providers can be enabled later without changing customer journey logic. Apple OAuth is not enabled.
+- Administrator authentication is separate: local credentials, mandatory MFA, no OAuth.
+- Customer and administrator sessions/cookies remain separate.
