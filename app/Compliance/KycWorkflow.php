@@ -4,7 +4,7 @@ namespace Exqpay\Compliance;
 
 use PDO;
 use RuntimeException;
-use Exqpay\\Security\\Mfa\\SecretCipher;
+use Exqpay\Security\Mfa\SecretCipher;
 
 final class KycWorkflow
 {
