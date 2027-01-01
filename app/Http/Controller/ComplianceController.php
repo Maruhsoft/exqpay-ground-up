@@ -73,6 +73,6 @@ final class ComplianceController
     private function unauth(Request $r):Response{return $this->error($r,'UNAUTHENTICATED','Authentication is required.',401);}
     private function denied(Request $r):Response{return $this->error($r,'FORBIDDEN','You are not authorised to perform this action. Ensure your administrator MFA was recently verified.',403);}
     private function csrfError(Request $r):Response{return $this->error($r,'CSRF_FAILED','The request could not be verified.',403);}
-    private function safeMessage(RuntimeException $e):string{return $e instanceof \\PDOException?'The request could not be completed.':$e->getMessage();}
+    private function safeMessage(RuntimeException $e):string{return $e instanceof \PDOException?'The request could not be completed.':$e->getMessage();}
     private function error(Request $r,string $code,string $message,int $status):Response{return Response::failure($code,$message,$status,[],$r->requestId);}
 }
