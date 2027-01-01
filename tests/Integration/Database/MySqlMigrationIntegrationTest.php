@@ -48,10 +48,11 @@ final class MySqlMigrationIntegrationTest extends TestCase
             '0007_kyc_bank_withdrawal_workflows.sql',
             '0008_withdrawal_idempotency.sql',
             '0009_kyc_customer_audit_actors.sql',
+            '0010_withdrawal_payout_reference.sql',
         ], $firstRun);
 
         $rows = self::$db->query('SELECT migration, checksum FROM schema_migrations ORDER BY migration')->fetchAll(PDO::FETCH_ASSOC);
-        self::assertCount(9, $rows);
+        self::assertCount(10, $rows);
         self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $rows[0]['checksum']);
         self::assertSame([], $runner->migrate());
 
