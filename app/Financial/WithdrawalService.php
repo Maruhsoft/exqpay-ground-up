@@ -59,7 +59,7 @@ final class WithdrawalService
         if(trim($reference)===''||strlen($reference)>160)throw new RuntimeException('A bank transfer reference is required.');
         $this->db->beginTransaction();try{$q=$this->db->prepare("SELECT * FROM withdrawal_requests WHERE id=:id FOR UPDATE");$q->execute(['id'=>$id]);$w=$q->fetch(PDO::FETCH_ASSOC);if(!$w||$w['status']!=='approved')throw new RuntimeException('Only approved withdrawals can be marked paid.');
             $settle=$this->db->prepare('UPDATE financial_accounts SET balance_minor=balance_minor-:balance_amount,reserved_minor=reserved_minor-:reserve_amount,updated_at=UTC_TIMESTAMP(6) WHERE id=:account AND balance_minor>=:min_balance AND reserved_minor>=:min_reserved');$settle->execute(['balance_amount'=>$w['amount_minor'],'reserve_amount'=>$w['amount_minor'],'account'=>$w['financial_account_id'],'min_balance'=>$w['amount_minor'],'min_reserved'=>$w['amount_minor']]);if($settle->rowCount()!==1)throw new RuntimeException('The reserved funds could not be settled.');
-            $this->ledger('withdrawal_settlement',(int)$w['financial_account_id'],(int)$w['amount_minor'],$w['currency_code'],'withdrawal:'.$w['public_reference'].':settle','Settle withdrawal '.$w['public_reference'].' bank ref '.$reference,'customer_reserved','treasury_payable');
+            $this->ledger('withdrawal_settlement',(int)$w['financial_account_id'],(int)$w['amount_minor'],$w['currency_code'],'withdrawal:'.$w['public_reference'].':settle','Settle withdrawal '.$w['public_reference'].' bank ref '.$reference,'customer_reserved','treasury_cash');
             $this->db->prepare("UPDATE withdrawal_requests SET status='paid',payout_reference=:reference,updated_at=UTC_TIMESTAMP(6) WHERE id=:id")->execute(['reference'=>$reference,'id'=>$id]);$this->event($id,'admin',$adminId,'marked_paid',$reference);$this->db->commit();
         }catch(\Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}
     }
@@ -71,7 +71,7 @@ final class WithdrawalService
         $tx=(int)$this->db->lastInsertId();
         $entry=$this->db->prepare("INSERT INTO ledger_entries(transaction_id,account_id,ledger_account_code,entry_type,amount_minor,currency_code,created_at) VALUES(:tx,:account,:code,:side,:amount,:currency,UTC_TIMESTAMP(6))");
         $entry->execute(['tx'=>$tx,'account'=>$account,'code'=>$debitCode,'side'=>'debit','amount'=>$amount,'currency'=>$currency]);
-        $creditAccount=$creditCode==='treasury_payable'?null:$account;
+        $creditAccount=$creditCode==='treasury_cash'?null:$account;
         $entry->execute(['tx'=>$tx,'account'=>$creditAccount,'code'=>$creditCode,'side'=>'credit','amount'=>$amount,'currency'=>$currency]);
     }
     private function event(int $id,string $actor,int $actorId,string $event,?string $reason):void{$this->db->prepare('INSERT INTO withdrawal_events(withdrawal_id,actor_type,actor_id,event_type,reason,created_at) VALUES(:id,:actor,:actor_id,:event,:reason,UTC_TIMESTAMP(6))')->execute(['id'=>$id,'actor'=>$actor,'actor_id'=>$actorId,'event'=>$event,'reason'=>$reason]);}
