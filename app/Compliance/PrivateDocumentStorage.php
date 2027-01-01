@@ -12,13 +12,19 @@ final class PrivateDocumentStorage
         $this->maxBytes = $this->maxBytes ?? max(1024, (int)(getenv('KYC_MAX_DOCUMENT_BYTES') ?: 10485760));
         $configured = $root ?? (getenv('KYC_STORAGE_PATH') ?: dirname(__DIR__, 2) . '/var/private/kyc');
         $this->root = rtrim($configured, DIRECTORY_SEPARATOR);
-        if ($this->root === '' || str_starts_with($this->root, dirname(__DIR__, 2) . '/public')) {
-            throw new RuntimeException('KYC storage must be outside the public web root.');
+        if ($this->root === '' || $this->root[0] !== DIRECTORY_SEPARATOR) {
+            throw new RuntimeException('KYC storage must use an absolute path outside the public web root.');
         }
         if (!is_dir($this->root) && !mkdir($this->root, 0700, true) && !is_dir($this->root)) {
             throw new RuntimeException('Private document storage is unavailable.');
         }
         @chmod($this->root, 0700);
+        $realRoot = realpath($this->root);
+        $publicRoot = realpath(dirname(__DIR__, 2) . '/public');
+        if ($realRoot === false || ($publicRoot !== false && ($realRoot === $publicRoot || str_starts_with($realRoot, $publicRoot . DIRECTORY_SEPARATOR)))) {
+            throw new RuntimeException('KYC storage must resolve outside the public web root.');
+        }
+        $this->root = $realRoot;
     }
 
     /** @return array{key:string,mime:string,size:int,sha256:string,filename:string} */
