@@ -12,7 +12,8 @@ final class Request
         public readonly string $path,
         public readonly array $headers,
         public readonly string $rawBody,
-        public readonly string $requestId
+        public readonly string $requestId,
+        public readonly array $query = []
     ) {
     }
 
@@ -22,7 +23,8 @@ final class Request
         string $path,
         array $headers = [],
         string $rawBody = '',
-        ?string $requestId = null
+        ?string $requestId = null,
+        array $query = []
     ): self {
         $normalizedHeaders = [];
         foreach ($headers as $name => $value) {
@@ -34,7 +36,8 @@ final class Request
             self::normalizePath($path),
             $normalizedHeaders,
             $rawBody,
-            $requestId ?? bin2hex(random_bytes(16))
+            $requestId ?? bin2hex(random_bytes(16)),
+            $query
         );
     }
 
@@ -68,12 +71,16 @@ final class Request
         $uri = (string) ($_SERVER['REQUEST_URI'] ?? '/');
         $path = parse_url($uri, PHP_URL_PATH);
         $path = is_string($path) && $path !== '' ? $path : '/';
+        $query = [];
+        parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
 
         return self::fromValues(
             (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'),
             $path,
             $headers,
-            $body
+            $body,
+            null,
+            is_array($query) ? $query : []
         );
     }
 
