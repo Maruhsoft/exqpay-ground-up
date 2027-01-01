@@ -70,8 +70,8 @@ final class Response
     /** @param array<string, string|list<string>> $headers */
     public static function redirect(string $location, int $status = 303, array $headers = []): self
     {
-        if (!in_array($status, [302, 303, 307, 308], true) || !str_starts_with($location, '/')) {
-            throw new \\InvalidArgumentException('Invalid same-origin redirect.');
+        if (!in_array($status, [302, 303, 307, 308], true) || !str_starts_with($location, '/') || str_starts_with($location, '//') || preg_match('/[\\r\\n\\x00-\\x1F]/', $location)) {
+            throw new \InvalidArgumentException('Invalid same-origin redirect.');
         }
         return new self($status, $headers + [
             'Location' => $location,
