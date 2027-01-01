@@ -38,9 +38,6 @@ final class Router
         $handler = $pathRoutes[$request->method] ?? null;
         if ($handler === null) {
             $allowed = array_keys($pathRoutes);
-            if (in_array('GET', $allowed, true)) {
-                $allowed[] = 'HEAD';
-            }
             $allowed[] = 'OPTIONS';
             $allowed = array_values(array_unique($allowed));
 
