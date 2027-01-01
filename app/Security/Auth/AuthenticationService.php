@@ -89,9 +89,9 @@ final class AuthenticationService
         $this->db->beginTransaction();
         try {
             $query = $this->db->prepare(
-                'SELECT id, principal_id FROM auth_challenges
+                'SELECT id, principal_id, attempt_count FROM auth_challenges
                  WHERE principal_type=:type AND challenge_hash=:hash
-                   AND consumed_at IS NULL AND expires_at>UTC_TIMESTAMP(6)
+                   AND consumed_at IS NULL AND attempt_count<5 AND expires_at>UTC_TIMESTAMP(6)
                  LIMIT 1 FOR UPDATE'
             );
             $query->bindValue(':type', $type);
@@ -119,9 +119,13 @@ final class AuthenticationService
                 $mark = $this->db->prepare('UPDATE mfa_methods SET last_used_step=:step_update WHERE id=:id AND (last_used_step IS NULL OR last_used_step<:step_compare)');
                 $mark->execute(['step_update' => $acceptedStep, 'step_compare' => $acceptedStep, 'id' => $method['id']]);
                 if ($mark->rowCount() !== 1) {
+                    $failed = $this->db->prepare('UPDATE auth_challenges SET attempt_count=attempt_count+1 WHERE id=:id AND consumed_at IS NULL');
+                    $failed->execute(['id' => $challenge['id']]);
+                    $this->db->commit();
                     throw new RuntimeException('Invalid or expired authentication challenge.');
                 }
             } else {
+                // A wrong authenticator code is counted below through the recovery-code path.
                 $codes = $this->db->prepare('SELECT id,code_hash FROM mfa_recovery_codes WHERE mfa_method_id=:method AND used_at IS NULL FOR UPDATE');
                 $codes->execute(['method' => $method['id']]);
                 $matchedId = null;
@@ -132,6 +136,9 @@ final class AuthenticationService
                     }
                 }
                 if ($matchedId === null) {
+                    $failed = $this->db->prepare('UPDATE auth_challenges SET attempt_count=attempt_count+1 WHERE id=:id AND consumed_at IS NULL');
+                    $failed->execute(['id' => $challenge['id']]);
+                    $this->db->commit();
                     throw new RuntimeException('Invalid or expired authentication challenge.');
                 }
                 $consumeCode = $this->db->prepare('UPDATE mfa_recovery_codes SET used_at=UTC_TIMESTAMP(6) WHERE id=:id AND used_at IS NULL');
