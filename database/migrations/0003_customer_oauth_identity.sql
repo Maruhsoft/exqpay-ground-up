@@ -19,7 +19,7 @@ CREATE TABLE customer_oauth_states (
  provider VARCHAR(40) NOT NULL,
  state_hash BINARY(32) NOT NULL,
  nonce_hash BINARY(32) NOT NULL,
- code_verifier_ciphertext VARCHAR(128) NOT NULL,
+ code_verifier_ciphertext VARBINARY(256) NOT NULL,
  redirect_uri VARCHAR(2048) NOT NULL,
  expires_at DATETIME(6) NOT NULL,
  consumed_at DATETIME(6) NULL,
