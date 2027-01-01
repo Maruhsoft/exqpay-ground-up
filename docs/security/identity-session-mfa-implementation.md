@@ -48,3 +48,16 @@ TOTP verification uses a narrow time window and rejects already accepted time st
 - CSRF protection is mandatory for cookie-authenticated state changes; the current auth endpoints enforce double-submit CSRF tokens.
 - Add integration tests for session isolation, revocation, expiry, suspended accounts, permission denial, MFA enrollment, replay, recovery-code single use, and admin step-up.
 - Migration runner must track applied migration names/checksums and apply each migration transactionally where MySQL DDL semantics permit. This migration is for the new v2 database only.
+
+
+## Authentication provider policy
+
+Customer authentication is federated through Google OAuth only for the initial release. The implementation must use a provider-neutral OAuth/OIDC adapter and registry so additional providers can be introduced by configuration and a dedicated adapter without changing customer account, session, or journey logic. Google is the only enabled provider at launch; Apple is not enabled. Do not expose customer password login or customer password signup as an alternate authentication path.
+
+Administrator authentication is deliberately outside the OAuth provider system. Administrators sign in with locally provisioned credentials and mandatory TOTP MFA. There is no administrator OAuth callback, provider mapping, public administrator signup, or self-service admin registration. The initial owner administrator is created once through the trusted CLI provisioner. Any later administrator account creation must be an authenticated, permission-checked administrative operation with audit history; it must not reuse customer OAuth.
+
+## Administrator recovery-code rotation
+
+An authenticated administrator can rotate recovery codes only by proving possession of the current TOTP factor. Rotation invalidates all previous recovery codes, stores only password hashes, and returns the new codes once. The operation is CSRF protected and writes a security event. It does not disable MFA or replace the authenticator factor.
+
+Loss of the authenticator device is a separate break-glass recovery process. It must require documented identity verification, independent approval by another authorized owner/security administrator, immediate session revocation, factor replacement, notification, and immutable audit evidence. It must never be implemented as an unauthenticated reset link or an administrator self-service MFA bypass.
