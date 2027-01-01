@@ -4,7 +4,7 @@ declare(strict_types=1);
 use Exqpay\Database\Connection;
 use Exqpay\Database\MigrationRunner;
 
-require dirname(__DIR__) . '/vendor/autoload.php';
+require dirname(__DIR__) . '/vendor/autoload.php';\nEnvironment::load(dirname(__DIR__) . '/.env');
 
 try {
     $db = Connection::fromEnvironment();
