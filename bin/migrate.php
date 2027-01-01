@@ -5,7 +5,8 @@ use Exqpay\Config\Environment;
 use Exqpay\Database\Connection;
 use Exqpay\Database\MigrationRunner;
 
-require dirname(__DIR__) . '/vendor/autoload.php';\nEnvironment::load(dirname(__DIR__) . '/.env');
+require dirname(__DIR__) . '/vendor/autoload.php';
+Environment::load(dirname(__DIR__) . '/.env');
 
 try {
     $db = Connection::fromEnvironment();
