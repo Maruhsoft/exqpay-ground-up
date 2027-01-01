@@ -99,6 +99,36 @@ final class MfaService
         }
     }
 
+    /** Rotate administrator recovery codes after proving possession of the current TOTP factor. */
+    public function rotateAdminRecoveryCodes(Principal $principal, string $code): array
+    {
+        if ($principal->type !== 'admin') throw new RuntimeException('This recovery operation is restricted to administrators.');
+        $this->db->beginTransaction();
+        try {
+            $query = $this->db->prepare("SELECT id,secret_ciphertext,last_used_step FROM mfa_methods WHERE principal_type='admin' AND principal_id=:id AND state='active' ORDER BY id DESC LIMIT 1 FOR UPDATE");
+            $query->execute(['id' => $principal->id]);
+            $method = $query->fetch(PDO::FETCH_ASSOC);
+            if (!$method) throw new RuntimeException('Administrator MFA is not configured.');
+            $secret = $this->cipher->decrypt($method['secret_ciphertext']);
+            $step = Totp::verify($secret, trim($code), null, 1, $method['last_used_step'] === null ? null : (int) $method['last_used_step']);
+            if ($step === null) throw new RuntimeException('Current authenticator proof is invalid.');
+            $mark = $this->db->prepare('UPDATE mfa_methods SET last_used_step=:step WHERE id=:id AND (last_used_step IS NULL OR last_used_step<:step_compare)');
+            $mark->execute(['step' => $step, 'step_compare' => $step, 'id' => $method['id']]);
+            if ($mark->rowCount() !== 1) throw new RuntimeException('Authenticator proof has already been used.');
+            $revoke = $this->db->prepare('UPDATE mfa_recovery_codes SET used_at=COALESCE(used_at,UTC_TIMESTAMP(6)) WHERE mfa_method_id=:id');
+            $revoke->execute(['id' => $method['id']]);
+            $codes = RecoveryCodes::generate();
+            $insert = $this->db->prepare('INSERT INTO mfa_recovery_codes (mfa_method_id,code_hash,created_at) VALUES (:method,:hash,UTC_TIMESTAMP(6))');
+            foreach ($codes as $recoveryCode) $insert->execute(['method' => $method['id'], 'hash' => RecoveryCodes::hash($recoveryCode)]);
+            $event = $this->db->prepare("INSERT INTO security_events (principal_type,principal_id,event_code,metadata,created_at) VALUES ('admin',:id,'admin.mfa.recovery_codes_rotated','{\"source\":\"authenticated_portal\",\"proof\":\"totp\"}',UTC_TIMESTAMP(6))");
+            $event->execute(['id' => $principal->id]);
+            $this->db->commit();
+            return $codes;
+        } catch (\\Throwable $error) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $error;
+        }
+    }
     /** Customer MFA can be disabled after TOTP proof; administrator MFA is mandatory. */
     public function disable(Principal $principal, string $code): void
     {
