@@ -65,14 +65,14 @@ final class SessionStore
         return new Principal($type, (int) $id);
     }
 
-    public function markMfaVerified(string $type, string $token, \\DateTimeImmutable $verifiedAt): bool
+    public function markMfaVerified(string $type, string $token, \DateTimeImmutable $verifiedAt): bool
     {
         [$table] = $this->scope($type);
         $statement = $this->db->prepare(
             "UPDATE {$table} SET mfa_verified_at=:verified,last_seen_at=UTC_TIMESTAMP(6)
              WHERE token_hash=:hash AND revoked_at IS NULL AND expires_at>UTC_TIMESTAMP(6)"
         );
-        $statement->bindValue(':verified', $verifiedAt->setTimezone(new \\DateTimeZone('UTC'))->format('Y-m-d H:i:s.u'));
+        $statement->bindValue(':verified', $verifiedAt->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s.u'));
         $statement->bindValue(':hash', SessionToken::hash($token), PDO::PARAM_LOB);
         $statement->execute();
         return $statement->rowCount() === 1;
