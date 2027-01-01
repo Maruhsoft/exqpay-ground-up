@@ -5,6 +5,8 @@ namespace Exqpay\Tests\Integration\Database;
 
 use Exqpay\Database\Connection;
 use Exqpay\Database\MigrationRunner;
+use Exqpay\Auth\Customer\OAuth\PdoOAuthStateStore;
+use Exqpay\Security\Mfa\SecretCipher;
 use PDO;
 use PHPUnit\Framework\TestCase;
 
@@ -62,7 +64,8 @@ final class MySqlMigrationIntegrationTest extends TestCase
         self::assertSame($redirect, $context['redirect_uri']);
         self::assertNull($store->consume('google', $state));
     }
-\n    public function testMigrationRunnerRejectsModifiedAppliedMigration(): void
+
+    public function testMigrationRunnerRejectsModifiedAppliedMigration(): void
     {
         $directory = sys_get_temp_dir() . '/exqpay-migrations-' . bin2hex(random_bytes(6));
         mkdir($directory, 0700, true);
