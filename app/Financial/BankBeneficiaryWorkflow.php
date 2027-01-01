@@ -40,7 +40,7 @@ final class BankBeneficiaryWorkflow
 
     public function whitelist(int $id,int $adminId,string $action,string $reason=''):void
     {
-        if(!in_array($action,['whitelist','block','revoke'],true)||($action!=='whitelist'&&trim($reason)===''))throw new RuntimeException('A valid action and reason are required.');
+        if(!in_array($action,['whitelist','block','revoke'],true)||trim($reason)==='')throw new RuntimeException('A valid action and reason are required.');
         $this->db->beginTransaction();try{$q=$this->db->prepare('SELECT ownership_status,whitelist_status,is_active FROM customer_bank_accounts WHERE id=:id FOR UPDATE');$q->execute(['id'=>$id]);$a=$q->fetch(PDO::FETCH_ASSOC);if(!$a)throw new RuntimeException('Bank account not found.');
             if($action==='whitelist'&&($a['ownership_status']!=='verified'||!(int)$a['is_active']||$a['whitelist_status']==='revoked'))throw new RuntimeException('Only active, verified and non-revoked accounts can be whitelisted.');
             $status=['whitelist'=>'whitelisted','block'=>'blocked','revoke'=>'revoked'][$action];
