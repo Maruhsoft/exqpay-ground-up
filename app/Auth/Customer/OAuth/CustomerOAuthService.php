@@ -82,7 +82,7 @@ final class CustomerOAuthService
             $event = $this->db->prepare("INSERT INTO security_events (principal_type,principal_id,event_code,metadata,created_at) VALUES ('customer',:id,'customer.oauth.google_linked',JSON_OBJECT('provider','google'),UTC_TIMESTAMP(6))");
             $event->execute(['id' => $authenticatedCustomerId]);
             $this->db->commit();
-        } catch (\\Throwable $error) {
+        } catch (\Throwable $error) {
             if ($this->db->inTransaction()) $this->db->rollBack();
             throw $error;
         }
