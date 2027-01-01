@@ -13,7 +13,7 @@ final class BankBeneficiaryWorkflow
     {
         $country=strtoupper(trim((string)($d['country_code']??'')));$currency=strtoupper(trim((string)($d['currency_code']??'')));
         $bank=trim((string)($d['bank_name']??''));$code=trim((string)($d['bank_code']??''));$account=preg_replace('/\s+/','',(string)($d['account_number']??''));$name=trim((string)($d['account_name']??''));
-        if(!preg_match('/^[A-Z]{2}$/D',$country)||!preg_match('/^[A-Z]{3}$/D',$currency)||$bank===''||strlen($bank)>160||$code===''||strlen($code)>40||!is_string($account)||!preg_match('/^[0-9]{8,20}$/D',$account)||$name===''||mb_strlen($name)>160)throw new RuntimeException('Check the bank account details.');
+        if(!preg_match('/^[A-Z]{2}$/D',$country)||!preg_match('/^[A-Z]{3}$/D',$currency)||$bank===''||strlen($bank)>160||$code===''||strlen($code)>40||!is_string($account)||!preg_match('/^[0-9]{8,20}$/D',$account)||$name===''||strlen($name)>160)throw new RuntimeException('Check the bank account details.');
         $fingerprint=hash_hmac('sha256',$country.'|'.$currency.'|'.$account,(string)getenv('BANK_ACCOUNT_FINGERPRINT_KEY'),true);
         if(strlen((string)getenv('BANK_ACCOUNT_FINGERPRINT_KEY'))<32)throw new RuntimeException('BANK_ACCOUNT_FINGERPRINT_KEY must contain at least 32 random characters.');
         $this->db->beginTransaction();
