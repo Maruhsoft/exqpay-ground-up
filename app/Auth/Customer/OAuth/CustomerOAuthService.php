@@ -30,12 +30,70 @@ final class CustomerOAuthService
         return ['authorization_url' => $context['authorization_url'], 'state' => $context['state']];
     }
 
+    public function beginLink(string $providerKey, string $redirectUri, int $customerId): array
+    {
+        if ($customerId < 1) throw new RuntimeException('Authenticated customer is required.');
+        $provider = $this->providers->get($providerKey);
+        $context = $provider->begin($redirectUri);
+        $this->states->create($providerKey, $context['state'], $context['nonce'], $context['code_verifier'], $redirectUri, 600, 'link', $customerId);
+        return ['authorization_url' => $context['authorization_url'], 'state' => $context['state']];
+    }
+
+    /** Link a verified provider subject only to the customer bound to the one-time state. */
+    public function completeLink(string $providerKey, string $code, string $state, int $authenticatedCustomerId): void
+    {
+        if ($authenticatedCustomerId < 1 || $code === '' || strlen($code) > 4096 || $state === '' || strlen($state) > 256) {
+            throw new RuntimeException('Invalid account-linking callback.');
+        }
+        $context = $this->states->consume($providerKey, $state);
+        if ($context === null || ($context['purpose'] ?? null) !== 'link'
+            || ($context['customer_id'] ?? null) !== $authenticatedCustomerId
+            || !is_string($context['nonce_hash'] ?? null) || strlen($context['nonce_hash']) !== 32
+            || !is_string($context['code_verifier'] ?? null) || !is_string($context['redirect_uri'] ?? null)) {
+            throw new RuntimeException('Account-linking state is invalid, expired, or belongs to another customer.');
+        }
+        $claims = $this->providers->get($providerKey)->verifyCallback($code, $state, $context['code_verifier'], $context['nonce_hash'], $context['redirect_uri']);
+        $subject = $claims['sub'] ?? null;
+        $email = $claims['email'] ?? null;
+        if (!is_string($subject) || $subject === '' || strlen($subject) > 255 || !is_string($email)
+            || filter_var($email, FILTER_VALIDATE_EMAIL) === false || ($claims['email_verified'] ?? false) !== true) {
+            throw new RuntimeException('Verified Google identity claims are required.');
+        }
+
+        $this->db->beginTransaction();
+        try {
+            $customer = $this->db->prepare("SELECT id FROM customers WHERE id=:id AND status='active' LIMIT 1 FOR UPDATE");
+            $customer->execute(['id' => $authenticatedCustomerId]);
+            if ($customer->fetchColumn() === false) throw new RuntimeException('Customer account is not active.');
+
+            $existing = $this->db->prepare('SELECT customer_id FROM customer_oauth_identities WHERE provider=:provider AND provider_subject=:subject LIMIT 1 FOR UPDATE');
+            $existing->execute(['provider' => $providerKey, 'subject' => $subject]);
+            $owner = $existing->fetchColumn();
+            if ($owner !== false && (int) $owner !== $authenticatedCustomerId) {
+                throw new RuntimeException('This Google account is already linked to another Exqpay account.');
+            }
+            if ($owner === false) {
+                $providerForCustomer = $this->db->prepare('SELECT id FROM customer_oauth_identities WHERE customer_id=:customer AND provider=:provider LIMIT 1 FOR UPDATE');
+                $providerForCustomer->execute(['customer' => $authenticatedCustomerId, 'provider' => $providerKey]);
+                if ($providerForCustomer->fetchColumn() !== false) throw new RuntimeException('A Google account is already linked to this Exqpay account.');
+                $link = $this->db->prepare('INSERT INTO customer_oauth_identities (customer_id,provider,provider_subject,provider_email,email_verified,created_at,last_login_at) VALUES (:customer,:provider,:subject,:email,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))');
+                $link->execute(['customer' => $authenticatedCustomerId, 'provider' => $providerKey, 'subject' => $subject, 'email' => strtolower(trim($email))]);
+            }
+            $event = $this->db->prepare("INSERT INTO security_events (principal_type,principal_id,event_code,metadata,created_at) VALUES ('customer',:id,'customer.oauth.google_linked',JSON_OBJECT('provider','google'),UTC_TIMESTAMP(6))");
+            $event->execute(['id' => $authenticatedCustomerId]);
+            $this->db->commit();
+        } catch (\\Throwable $error) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $error;
+        }
+    }
+
     /** @return array{token:string,expires_at:DateTimeImmutable,customer_id:int} */
     public function complete(string $providerKey, string $code, string $state, ?string $ip, ?string $userAgent): array
     {
         if ($code === '' || strlen($code) > 4096 || $state === '' || strlen($state) > 256) throw new RuntimeException('Invalid OAuth callback.');
         $context = $this->states->consume($providerKey, $state);
-        if ($context === null || !is_string($context['nonce_hash'] ?? null) || strlen($context['nonce_hash']) !== 32
+        if ($context === null || ($context['purpose'] ?? 'login') !== 'login' || !is_string($context['nonce_hash'] ?? null) || strlen($context['nonce_hash']) !== 32
             || !is_string($context['code_verifier'] ?? null) || !is_string($context['redirect_uri'] ?? null)) {
             throw new RuntimeException('OAuth state is invalid, expired or already used.');
         }
