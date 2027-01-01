@@ -29,7 +29,7 @@ $router->get('/api/v1/health', static fn (Request $request): Response => Respons
 ], 200, $request->requestId));
 
 $authController = null;
-$customerOAuthController = null;
+$customerOAuthController = null;\n$complianceController = null;\n\n$compliance = static function () use (&$complianceController): ComplianceController {\n    if ($complianceController instanceof ComplianceController) return $complianceController;\n    $db = Connection::fromEnvironment();\n    $cipher = MfaCipherFactory::fromEnvironment();\n    $sessions = new SessionStore($db, max(60, (int) (getenv('SESSION_IDLE_TIMEOUT') ?: 1800)));\n    $complianceController = new ComplianceController(\n        $sessions, new StepUpGuard($db, 300), new Permission(new PdoPermissionRepository($db)),\n        new KycWorkflow($db, new PrivateDocumentStorage(), $cipher), new PrivateDocumentStorage(),\n        new BankBeneficiaryWorkflow($db, $cipher),\n        new WithdrawalService($db, KycEligibility::fromEnvironment($db), new BankAccountWhitelist($db))\n    );\n    return $complianceController;\n};
 
 $controller = static function () use (&$authController): AuthController {
     if ($authController instanceof AuthController) return $authController;
@@ -69,7 +69,22 @@ $customerOAuth = static function () use (&$customerOAuthController): CustomerOAu
     return $customerOAuthController;
 };
 
-$router->get('/api/v1/auth/customer/google/start', static fn (Request $request): Response => $customerOAuth()->start($request));
+\n$router->get('/api/v1/customer/kyc', static fn (Request $request): Response => $compliance()->customerKycStatus($request));
+$router->add('POST', '/api/v1/customer/kyc/submissions', static fn (Request $request): Response => $compliance()->customerKycSubmit($request));
+$router->get('/api/v1/admin/kyc/submissions', static fn (Request $request): Response => $compliance()->adminKycQueue($request));
+$router->add('POST', '/api/v1/admin/kyc/review', static fn (Request $request): Response => $compliance()->adminKycReview($request));
+$router->get('/api/v1/admin/kyc/document', static fn (Request $request): Response => $compliance()->adminKycDocument($request));
+$router->get('/api/v1/customer/bank-accounts', static fn (Request $request): Response => $compliance()->customerBankAccounts($request));
+$router->add('POST', '/api/v1/customer/bank-accounts', static fn (Request $request): Response => $compliance()->customerBankAdd($request));
+$router->get('/api/v1/admin/bank-accounts', static fn (Request $request): Response => $compliance()->adminBankQueue($request));
+$router->add('POST', '/api/v1/admin/bank-accounts/verify', static fn (Request $request): Response => $compliance()->adminBankVerify($request));
+$router->add('POST', '/api/v1/admin/bank-accounts/whitelist', static fn (Request $request): Response => $compliance()->adminBankWhitelist($request));
+$router->add('POST', '/api/v1/customer/withdrawals', static fn (Request $request): Response => $compliance()->customerWithdrawalRequest($request));
+$router->get('/api/v1/customer/withdrawals', static fn (Request $request): Response => $compliance()->customerWithdrawalHistory($request));
+$router->get('/api/v1/admin/withdrawals', static fn (Request $request): Response => $compliance()->adminWithdrawalQueue($request));
+$router->add('POST', '/api/v1/admin/withdrawals/review', static fn (Request $request): Response => $compliance()->adminWithdrawalReview($request));
+$router->add('POST', '/api/v1/admin/withdrawals/paid', static fn (Request $request): Response => $compliance()->adminWithdrawalPaid($request));
+\n$router->get('/api/v1/auth/customer/google/start', static fn (Request $request): Response => $customerOAuth()->start($request));
 $router->get('/api/v1/auth/customer/google/callback', static fn (Request $request): Response => $customerOAuth()->callback($request));
 $router->add('POST', '/api/v1/auth/customer/google/link/start', static fn (Request $request): Response => $customerOAuth()->linkStart($request));
 $router->get('/api/v1/auth/customer/google/link/callback', static fn (Request $request): Response => $customerOAuth()->linkCallback($request));
