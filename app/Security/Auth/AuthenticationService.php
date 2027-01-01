@@ -109,14 +109,30 @@ final class AuthenticationService
             }
             $secret = $this->cipher->decrypt($method['secret_ciphertext']);
             $acceptedStep = Totp::verify($secret, trim($code), null, 1, $method['last_used_step'] === null ? null : (int) $method['last_used_step']);
-            if ($acceptedStep === null) {
-                throw new RuntimeException('Invalid or expired authentication challenge.');
-            }
-
-            $mark = $this->db->prepare('UPDATE mfa_methods SET last_used_step=:step WHERE id=:id AND (last_used_step IS NULL OR last_used_step<:step)');
-            $mark->execute(['step' => $acceptedStep, 'id' => $method['id']]);
-            if ($mark->rowCount() !== 1) {
-                throw new RuntimeException('Invalid or expired authentication challenge.');
+            if ($acceptedStep !== null) {
+                $mark = $this->db->prepare('UPDATE mfa_methods SET last_used_step=:step WHERE id=:id AND (last_used_step IS NULL OR last_used_step<:step)');
+                $mark->execute(['step' => $acceptedStep, 'id' => $method['id']]);
+                if ($mark->rowCount() !== 1) {
+                    throw new RuntimeException('Invalid or expired authentication challenge.');
+                }
+            } else {
+                $codes = $this->db->prepare('SELECT id,code_hash FROM mfa_recovery_codes WHERE mfa_method_id=:method AND used_at IS NULL FOR UPDATE');
+                $codes->execute(['method' => $method['id']]);
+                $matchedId = null;
+                foreach ($codes->fetchAll(PDO::FETCH_ASSOC) as $recovery) {
+                    if (password_verify(strtoupper(trim($code)), $recovery['code_hash'])) {
+                        $matchedId = (int) $recovery['id'];
+                        break;
+                    }
+                }
+                if ($matchedId === null) {
+                    throw new RuntimeException('Invalid or expired authentication challenge.');
+                }
+                $consumeCode = $this->db->prepare('UPDATE mfa_recovery_codes SET used_at=UTC_TIMESTAMP(6) WHERE id=:id AND used_at IS NULL');
+                $consumeCode->execute(['id' => $matchedId]);
+                if ($consumeCode->rowCount() !== 1) {
+                    throw new RuntimeException('Invalid or expired authentication challenge.');
+                }
             }
             $consume = $this->db->prepare('UPDATE auth_challenges SET consumed_at=UTC_TIMESTAMP(6) WHERE id=:id AND consumed_at IS NULL');
             $consume->execute(['id' => $challenge['id']]);
