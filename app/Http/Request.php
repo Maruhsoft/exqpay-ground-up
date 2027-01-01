@@ -55,16 +55,18 @@ final class Request
             $headers['content-type'] = $_SERVER['CONTENT_TYPE'];
         }
 
+        $isMultipart = str_starts_with(strtolower($headers['content-type'] ?? ''), 'multipart/form-data');
+        $maxBodyBytes = $isMultipart ? 44_040_192 : 1_048_576;
         $contentLength = filter_var($_SERVER['CONTENT_LENGTH'] ?? 0, FILTER_VALIDATE_INT);
-        if ($contentLength !== false && $contentLength > 12_582_912) {
+        if ($contentLength !== false && $contentLength > $maxBodyBytes) {
             throw new RequestTooLargeException();
         }
 
-        $body = file_get_contents('php://input', false, null, 0, 12_582_913);
+        $body = file_get_contents('php://input', false, null, 0, $maxBodyBytes + 1);
         if ($body === false) {
             $body = '';
         }
-        if (strlen($body) > 12_582_912) {
+        if (strlen($body) > $maxBodyBytes) {
             throw new RequestTooLargeException();
         }
 
