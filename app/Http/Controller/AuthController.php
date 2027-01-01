@@ -93,6 +93,28 @@ final class AuthController
         }
     }
 
+    public function stepUp(Request $request, string $type): Response
+    {
+        if (!$this->validType($type)) return $this->notFound($request);
+        if (!$this->csrfValid($request, $type)) return $this->csrfFailure($request);
+        $principal = $this->authenticatedPrincipal($request, $type);
+        if ($principal === null) return Response::failure('UNAUTHENTICATED', 'Authentication is required.', 401, [], $request->requestId);
+        $token = $this->cookieValue($request, SessionCookiePolicy::$type($this->secureCookies())['name']);
+        $body = $request->json();
+        if ($body === null || !is_string($body['code'] ?? null)) {
+            return Response::failure('INVALID_INPUT', 'A valid authenticator code is required.', 422, [], $request->requestId);
+        }
+        try {
+            $this->mfa->verifyStepUp($principal, $body['code']);
+            if ($token === null || !$this->sessions->markMfaVerified($type, $token, new \\DateTimeImmutable('now', new \\DateTimeZone('UTC')))) {
+                return Response::failure('SESSION_EXPIRED', 'The session is no longer active.', 401, [], $request->requestId);
+            }
+            return Response::success(['status'=>'mfa_verified','valid_for_seconds'=>300], 200, $request->requestId);
+        } catch (RuntimeException) {
+            return Response::failure('MFA_VERIFICATION_FAILED', 'A fresh authenticator code could not be verified.', 403, [], $request->requestId);
+        }
+    }
+
     public function logout(Request $request, string $type): Response
     {
         if (!$this->validType($type)) return $this->notFound($request);
