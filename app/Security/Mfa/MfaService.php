@@ -99,6 +99,32 @@ final class MfaService
         }
     }
 
+    /** Verify a fresh TOTP code and advance the MFA replay counter for a sensitive action. */
+    public function verifyStepUp(Principal $principal, string $code): void
+    {
+        $this->db->beginTransaction();
+        try {
+            $query = $this->db->prepare(
+                "SELECT id,secret_ciphertext,last_used_step FROM mfa_methods
+                 WHERE principal_type=:type AND principal_id=:id AND state='active'
+                 ORDER BY id DESC LIMIT 1 FOR UPDATE"
+            );
+            $query->execute(['type'=>$principal->type,'id'=>$principal->id]);
+            $method = $query->fetch(PDO::FETCH_ASSOC);
+            if (!$method) throw new RuntimeException('MFA is not enabled.');
+            $secret = $this->cipher->decrypt($method['secret_ciphertext']);
+            $step = Totp::verify($secret, trim($code), null, 1, $method['last_used_step'] === null ? null : (int)$method['last_used_step']);
+            if ($step === null) throw new RuntimeException('A fresh authenticator code is required.');
+            $update = $this->db->prepare('UPDATE mfa_methods SET last_used_step=:step WHERE id=:id AND (last_used_step IS NULL OR last_used_step<:compare)');
+            $update->execute(['step'=>$step,'compare'=>$step,'id'=>$method['id']]);
+            if ($update->rowCount() !== 1) throw new RuntimeException('Authenticator code has already been used.');
+            $this->db->commit();
+        } catch (\\Throwable $error) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $error;
+        }
+    }
+
     /** Rotate administrator recovery codes after proving possession of the current TOTP factor. */
     public function rotateAdminRecoveryCodes(Principal $principal, string $code): array
     {
