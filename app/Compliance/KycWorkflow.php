@@ -92,6 +92,6 @@ final class KycWorkflow
         $q=$this->db->prepare('SELECT id,document_kind,storage_key,original_filename,detected_mime,byte_size FROM customer_kyc_documents WHERE submission_id=:id AND deleted_at IS NULL ORDER BY id');$q->execute(['id'=>$submissionId]);return $q->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    private function validDate(string $value):bool{$date=\\DateTimeImmutable::createFromFormat('!Y-m-d',$value);return $date!==false&&$date->format('Y-m-d')===$value;}
+    private function validDate(string $value):bool{$date=\DateTimeImmutable::createFromFormat('!Y-m-d',$value);return $date!==false&&$date->format('Y-m-d')===$value;}
     private function required(array $data,string $key,int $max):string{$v=trim((string)($data[$key]??''));if($v===''||strlen($v)>$max)throw new RuntimeException('Required identity information is missing or invalid.');return $v;}
 }
