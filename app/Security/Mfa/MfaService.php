@@ -119,7 +119,7 @@ final class MfaService
             $update->execute(['step'=>$step,'compare'=>$step,'id'=>$method['id']]);
             if ($update->rowCount() !== 1) throw new RuntimeException('Authenticator code has already been used.');
             $this->db->commit();
-        } catch (\\Throwable $error) {
+        } catch (\Throwable $error) {
             if ($this->db->inTransaction()) $this->db->rollBack();
             throw $error;
         }
