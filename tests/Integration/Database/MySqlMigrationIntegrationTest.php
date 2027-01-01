@@ -46,7 +46,23 @@ final class MySqlMigrationIntegrationTest extends TestCase
         }
     }
 
-    public function testMigrationRunnerRejectsModifiedAppliedMigration(): void
+
+    public function testCustomerOAuthStateIsConsumedOnceAndVerifierIsRecovered(): void
+    {
+        $store = new PdoOAuthStateStore(self::$db, new SecretCipher(random_bytes(SODIUM_CRYPTO_SECRETBOX_KEYBYTES)));
+        $state = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        $nonce = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        $verifier = rtrim(strtr(base64_encode(random_bytes(48)), '+/', '-_'), '=');
+        $redirect = 'https://exqpay.example/api/v1/auth/customer/google/callback';
+        $store->create('google', $state, $nonce, $verifier, $redirect);
+        $context = $store->consume('google', $state);
+        self::assertIsArray($context);
+        self::assertSame(hash('sha256', $nonce, true), $context['nonce_hash']);
+        self::assertSame($verifier, $context['code_verifier']);
+        self::assertSame($redirect, $context['redirect_uri']);
+        self::assertNull($store->consume('google', $state));
+    }
+\n    public function testMigrationRunnerRejectsModifiedAppliedMigration(): void
     {
         $directory = sys_get_temp_dir() . '/exqpay-migrations-' . bin2hex(random_bytes(6));
         mkdir($directory, 0700, true);
