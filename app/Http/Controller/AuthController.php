@@ -106,7 +106,7 @@ final class AuthController
         }
         try {
             $this->mfa->verifyStepUp($principal, $body['code']);
-            if ($token === null || !$this->sessions->markMfaVerified($type, $token, new \\DateTimeImmutable('now', new \\DateTimeZone('UTC')))) {
+            if ($token === null || !$this->sessions->markMfaVerified($type, $token, new \DateTimeImmutable('now', new \DateTimeZone('UTC')))) {
                 return Response::failure('SESSION_EXPIRED', 'The session is no longer active.', 401, [], $request->requestId);
             }
             return Response::success(['status'=>'mfa_verified','valid_for_seconds'=>300], 200, $request->requestId);
