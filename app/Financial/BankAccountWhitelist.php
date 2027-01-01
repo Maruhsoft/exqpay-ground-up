@@ -46,5 +46,3 @@ final class BankAccountWhitelist
         ];
     }
 }
-
-final class BankAccountNotWhitelistedException extends RuntimeException {}
