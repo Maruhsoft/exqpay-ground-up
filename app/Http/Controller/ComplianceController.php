@@ -28,7 +28,7 @@ final class ComplianceController
         private WithdrawalService $withdrawals
     ) {}
 
-    public function customerKycStatus(Request $r):Response{$p=$this->customer($r);if(!$p)return $this->unauth($r);try{return Response::success($this->kyc->status($p->id),200,$r->requestId);}catch(RuntimeException $e){return $this->error($r,'NOT_FOUND',$e->getMessage(),404);}}
+    public function customerKycStatus(Request $r):Response{$p=$this->customer($r);if(!$p)return $this->unauth($r);try{return Response::success($this->kyc->status($p->id),200,$r->requestId);}catch(RuntimeException $e){return $this->error($r,'NOT_FOUND',$this->safeMessage($e),404);}}
     public function customerKycSubmit(Request $r):Response
     {
         $p=$this->customer($r);if(!$p)return $this->unauth($r);if(!$this->csrf($r,'customer'))return $this->csrfError($r);
@@ -73,5 +73,6 @@ final class ComplianceController
     private function unauth(Request $r):Response{return $this->error($r,'UNAUTHENTICATED','Authentication is required.',401);}
     private function denied(Request $r):Response{return $this->error($r,'FORBIDDEN','You are not authorised to perform this action. Ensure your administrator MFA was recently verified.',403);}
     private function csrfError(Request $r):Response{return $this->error($r,'CSRF_FAILED','The request could not be verified.',403);}
+    private function safeMessage(RuntimeException $e):string{return $e instanceof \\PDOException?'The request could not be completed.':$e->getMessage();}
     private function error(Request $r,string $code,string $message,int $status):Response{return Response::failure($code,$message,$status,[],$r->requestId);}
 }
