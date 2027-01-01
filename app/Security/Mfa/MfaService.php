@@ -104,6 +104,8 @@ final class MfaService
             $update->execute(['step' => $step, 'id' => $method['id']]);
             $codes = $this->db->prepare('UPDATE mfa_recovery_codes SET used_at=COALESCE(used_at,UTC_TIMESTAMP(6)) WHERE mfa_method_id=:id');
             $codes->execute(['id' => $method['id']]);
+            $revokeSessions = $this->db->prepare('UPDATE customer_sessions SET revoked_at=UTC_TIMESTAMP(6) WHERE customer_id=:id AND revoked_at IS NULL');
+            $revokeSessions->execute(['id' => $principal->id]);
             $this->db->commit();
         } catch (\Throwable $error) {
             if ($this->db->inTransaction()) $this->db->rollBack();
