@@ -130,6 +130,54 @@ final class MySqlMigrationIntegrationTest extends TestCase
         $this->deleteCustomer($second);
     }
 
+
+    public function testWithdrawalReservationRejectionSettlementAndIdempotencyAreAtomic(): void
+    {
+        $runner = new MigrationRunner(self::$db, dirname(__DIR__, 3) . '/database/migrations');
+        $runner->migrate();
+        $customerId = $this->createCustomer();
+        $adminPublic = strtoupper(substr(bin2hex(random_bytes(16)), 0, 26));
+        $adminEmail = 'withdrawal-admin-' . bin2hex(random_bytes(6)) . '@example.test';
+        $admin = self::$db->prepare("INSERT INTO admins(public_id,username,email,password_hash,status,mfa_required,created_at,updated_at) VALUES(:public,:username,:email,'test-hash','active',1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
+        $admin->execute(['public'=>$adminPublic,'username'=>'withdrawal-' . bin2hex(random_bytes(4)),'email'=>$adminEmail]);
+        $adminId = (int) self::$db->lastInsertId();
+        self::$db->prepare("UPDATE customers SET kyc_status='approved',kyc_level='standard' WHERE id=:id")->execute(['id'=>$customerId]);
+        $cipher = new SecretCipher(random_bytes(SODIUM_CRYPTO_SECRETBOX_KEYBYTES));
+        $bank = self::$db->prepare("INSERT INTO customer_bank_accounts(customer_id,public_id,country_code,currency_code,bank_code,bank_name,account_number_ciphertext,account_number_fingerprint,account_number_last4,account_name,ownership_status,whitelist_status,verification_method,verified_at,whitelisted_at,whitelisted_by,created_at,updated_at) VALUES(:customer,:public,'NG','NGN','001','Test Bank',:cipher,:fingerprint,'1234','Test Customer','verified','whitelisted','manual_review',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),:admin,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
+        $bank->execute(['customer'=>$customerId,'public'=>strtoupper(substr(bin2hex(random_bytes(16)),0,26)),'cipher'=>$cipher->encrypt('0123456789'),'fingerprint'=>random_bytes(32),'admin'=>$adminId]);
+        $bankId=(int)self::$db->lastInsertId();
+        $account=self::$db->prepare('INSERT INTO financial_accounts(customer_id,currency_code,balance_minor,reserved_minor,created_at,updated_at) VALUES(:customer,\'NGN\',50000,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))');
+        $account->execute(['customer'=>$customerId]);
+        $service=new \Exqpay\Financial\WithdrawalService(self::$db,new KycEligibility(self::$db,true,'standard'),new BankAccountWhitelist(self::$db));
+        try {
+            $first=$service->request($customerId,$bankId,10000,'NGN','withdrawal-test-idempotency-0001');
+            $again=$service->request($customerId,$bankId,10000,'NGN','withdrawal-test-idempotency-0001');
+            self::assertSame($first['id'],$again['id']);
+            self::assertSame(10000,(int)self::$db->query('SELECT reserved_minor FROM financial_accounts WHERE customer_id='.$customerId)->fetchColumn());
+            self::assertSame(2,(int)self::$db->query("SELECT COUNT(*) FROM ledger_entries le JOIN ledger_transactions lt ON lt.id=le.transaction_id WHERE lt.idempotency_key='withdrawal:".$first['reference'].":reserve'")->fetchColumn());
+            $service->review($first['id'],$adminId,'reject','Integration test rejection');
+            self::assertSame(0,(int)self::$db->query('SELECT reserved_minor FROM financial_accounts WHERE customer_id='.$customerId)->fetchColumn());
+            $second=$service->request($customerId,$bankId,10000,'NGN','withdrawal-test-idempotency-0002');
+            $service->review($second['id'],$adminId,'approve');
+            $service->markPaid($second['id'],$adminId,'BANK-REF-INTEGRATION-001');
+            $balances=self::$db->query('SELECT balance_minor,reserved_minor FROM financial_accounts WHERE customer_id='.$customerId)->fetch(PDO::FETCH_ASSOC);
+            self::assertSame(40000,(int)$balances['balance_minor']);
+            self::assertSame(0,(int)$balances['reserved_minor']);
+            self::assertSame(8,(int)self::$db->query("SELECT COUNT(*) FROM ledger_entries le JOIN ledger_transactions lt ON lt.id=le.transaction_id WHERE lt.idempotency_key LIKE 'withdrawal:%' AND lt.idempotency_key LIKE '%".$first['reference']."%' OR lt.idempotency_key LIKE '%".$second['reference']."%'")->fetchColumn());
+            self::assertSame('BANK-REF-INTEGRATION-001',(string)self::$db->query("SELECT payout_reference FROM withdrawal_requests WHERE id=".(int)$second['id'])->fetchColumn());
+        } finally {
+            self::$db->prepare('DELETE FROM withdrawal_events WHERE withdrawal_id IN (SELECT id FROM withdrawal_requests WHERE customer_id=:id)')->execute(['id'=>$customerId]);
+            self::$db->prepare('DELETE FROM withdrawal_requests WHERE customer_id=:id')->execute(['id'=>$customerId]);
+            self::$db->prepare('DELETE le FROM ledger_entries le JOIN ledger_transactions lt ON lt.id=le.transaction_id WHERE lt.idempotency_key LIKE "withdrawal:%"')->execute();
+            self::$db->exec('DELETE FROM ledger_transactions WHERE id NOT IN (SELECT DISTINCT transaction_id FROM ledger_entries)');
+            self::$db->prepare('DELETE FROM financial_accounts WHERE customer_id=:id')->execute(['id'=>$customerId]);
+            self::$db->prepare('DELETE FROM customer_bank_account_events WHERE bank_account_id=:id')->execute(['id'=>$bankId]);
+            self::$db->prepare('DELETE FROM customer_bank_accounts WHERE id=:id')->execute(['id'=>$bankId]);
+            $this->deleteCustomer($customerId);
+            self::$db->prepare('DELETE FROM admins WHERE id=:id')->execute(['id'=>$adminId]);
+        }
+    }
+
     private function createCustomer(): int
     {
         $public = strtoupper(substr(bin2hex(random_bytes(16)), 0, 26));
