@@ -45,7 +45,7 @@ final class KycWorkflow
             foreach($uploads as $kind=>$f) {
                 $this->db->prepare('INSERT INTO customer_kyc_documents(submission_id,document_kind,storage_key,original_filename,detected_mime,byte_size,sha256,uploaded_at) VALUES(:sid,:kind,:key,:name,:mime,:size,:hash,UTC_TIMESTAMP(6))')->execute(['sid'=>$submission,'kind'=>$kind,'key'=>$f['key'],'name'=>$f['filename'],'mime'=>$f['mime'],'size'=>$f['size'],'hash'=>hex2bin($f['sha256'])]);
             }
-            $this->db->prepare("UPDATE customers SET kyc_status='pending',kyc_level='none',updated_at=UTC_TIMESTAMP(6) WHERE id=:id")->execute(['id'=>$customerId]);
+            $this->db->prepare("UPDATE customers SET kyc_status='pending',kyc_level='none',kyc_reviewed_at=NULL,kyc_reviewed_by=NULL,updated_at=UTC_TIMESTAMP(6) WHERE id=:id")->execute(['id'=>$customerId]);
             $this->db->prepare("INSERT INTO customer_kyc_review_events(submission_id,actor_type,actor_id,event_type,reason,created_at) VALUES(:sid,'customer',:actor,'submitted',NULL,UTC_TIMESTAMP(6))")->execute(['sid'=>$submission,'actor'=>$customerId]);
             $this->db->commit();return $submission;
         } catch(\Throwable $e) {
