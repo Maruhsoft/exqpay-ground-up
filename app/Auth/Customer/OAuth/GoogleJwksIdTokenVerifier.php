@@ -50,11 +50,7 @@ final class GoogleJwksIdTokenVerifier implements IdTokenVerifier
     private function len(int $n): string {
         if ($n < 128) return chr($n); $s=''; while ($n>0) { $s=chr($n&255).$s; $n >>= 8; } return chr(128|strlen($s)).$s;
     }
-    private function audience(array $c, string $a): bool {
-        $aud=$c['aud']??null;
-        if (is_string($aud)) return hash_equals($a,$aud);
-        return is_array($aud) && in_array($a,$aud,true) && (!isset($c['azp']) || (is_string($c['azp']) && hash_equals($a,$c['azp'])));
-    }
+    private function audience(array $c, string $a): bool {\n        $aud=$c['aud']??null;\n        if (is_string($aud)) return hash_equals($a,$aud);\n        if (!is_array($aud) || !in_array($a,$aud,true)) return false;\n        if (count($aud) > 1 && !isset($c['azp'])) return false;\n        return !isset($c['azp']) || (is_string($c['azp']) && hash_equals($a,$c['azp']));\n    }
     private function jsonPart(string $v): array {
         try { $r=json_decode($this->b64($v),true,32,JSON_THROW_ON_ERROR); } catch (\Throwable) { throw new RuntimeException('Malformed OpenID Connect token.'); }
         if (!is_array($r)) throw new RuntimeException('Malformed OpenID Connect token.'); return $r;
