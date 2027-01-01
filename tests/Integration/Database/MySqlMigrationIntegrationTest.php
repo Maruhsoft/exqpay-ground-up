@@ -51,6 +51,8 @@ final class MySqlMigrationIntegrationTest extends TestCase
 
     public function testCustomerOAuthStateIsConsumedOnceAndVerifierIsRecovered(): void
     {
+        $runner = new MigrationRunner(self::$db, dirname(__DIR__, 3) . '/database/migrations');
+        $runner->migrate();
         $store = new PdoOAuthStateStore(self::$db, new SecretCipher(random_bytes(SODIUM_CRYPTO_SECRETBOX_KEYBYTES)));
         $state = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
         $nonce = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
