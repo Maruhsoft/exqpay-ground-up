@@ -28,9 +28,9 @@ final class CustomerOAuthController
     {
         $query = $request->query;
         $error = $query['error'] ?? null;
-        if (is_string($error) && $error !== '') return Response::failure('OAUTH_CANCELLED','Google sign-in was cancelled or denied.',400,[],$request->requestId);
+        if (is_string($error) && $error !== '') return Response::redirect('/auth/customer?oauth=cancelled');
         $code = $query['code'] ?? null; $state = $query['state'] ?? null;
-        if (!is_string($code) || !is_string($state)) return Response::failure('OAUTH_CALLBACK_INVALID','Google sign-in could not be completed.',400,[],$request->requestId);
+        if (!is_string($code) || !is_string($state)) return Response::redirect('/auth/customer?oauth=failed');
         try {
             $result = $this->oauth->complete('google',$code,$state,$this->remoteAddress(),$request->header('user-agent'));
             $secure = getenv('SESSION_SECURE_COOKIE') === 'true' || getenv('APP_ENV') === 'production';
@@ -41,9 +41,9 @@ final class CustomerOAuthController
                 $this->cookie($policy['name'],$result['token'],$policy,$this->sessionLifetimeSeconds,true),
                 $this->cookie(($secure?'__Host-':'').'exqpay_csrf_customer',$csrf,$csrfPolicy,$this->sessionLifetimeSeconds,false),
             ];
-            return Response::json(['success'=>true,'data'=>['status'=>'authenticated','csrf_token'=>$csrf,'expires_at'=>$result['expires_at']->format(DATE_ATOM)],'meta'=>['request_id'=>$request->requestId]],200,['Set-Cookie'=>$cookies]);
+            return Response::redirect('/customer?oauth=success',['Set-Cookie'=>$cookies]);
         } catch (RuntimeException) {
-            return Response::failure('OAUTH_AUTHENTICATION_FAILED','Google sign-in could not be completed. Please try again.',401,[],$request->requestId);
+            return Response::redirect('/auth/customer?oauth=failed');
         }
     }
 
