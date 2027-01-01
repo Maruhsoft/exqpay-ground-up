@@ -45,6 +45,7 @@ Set unique secrets per environment:
 - `KYC_DOCUMENT_NUMBER_KEY`: base64-encoded 32-byte key, dedicated to encrypted identity numbers.
 - `BANK_ACCOUNT_ENCRYPTION_KEY`: separate base64-encoded 32-byte key for bank account numbers.
 - `BANK_ACCOUNT_FINGERPRINT_KEY`: independent random key of at least 32 characters for keyed account-number fingerprints.
+- `KYC_DOCUMENT_FINGERPRINT_KEY`: separate random key of at least 32 characters for keyed identity-document-number fingerprints.
 - `MFA_ENCRYPTION_KEY`: remains dedicated to MFA secrets and OAuth PKCE verifier encryption.
 
 For PHP hosting, set `upload_max_filesize=10M`, `post_max_size=42M`, and a suitable `max_file_uploads` (at least 4). Ensure the private storage directory is backed up securely and is never served by the web server. Key rotation requires a controlled decrypt/re-encrypt procedure; do not replace keys in place.
