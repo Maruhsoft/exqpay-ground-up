@@ -22,7 +22,7 @@ final class WithdrawalService
             $ref=$this->ulid();$ins=$this->db->prepare("INSERT INTO withdrawal_requests(public_reference,customer_id,financial_account_id,bank_account_id,amount_minor,currency_code,status,customer_note,created_at,updated_at) VALUES(:ref,:customer,:account,:bank,:amount,:currency,'pending_review',:note,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
             $ins->execute(['ref'=>$ref,'customer'=>$customerId,'account'=>$account['id'],'bank'=>$beneficiary['id'],'amount'=>$amount,'currency'=>$currency,'note'=>$note?:null]);$id=(int)$this->db->lastInsertId();
             $this->db->prepare('UPDATE financial_accounts SET reserved_minor=reserved_minor+:amount,updated_at=UTC_TIMESTAMP(6) WHERE id=:id')->execute(['amount'=>$amount,'id'=>$account['id']]);
-            $this->ledger('withdrawal_reserve',$account['id'],$amount,$currency,'withdrawal:'.$ref.':reserve','Reserve for withdrawal '.$ref);
+            $this->ledger('withdrawal_reserve',(int)$account['id'],$amount,$currency,'withdrawal:'.$ref.':reserve','Reserve for withdrawal '.$ref,'customer_available','customer_reserved');
             $this->event($id,'customer',$customerId,'requested',null);$this->db->commit();return ['id'=>$id,'reference'=>$ref,'status'=>'pending_review','amount_minor'=>$amount,'currency_code'=>$currency,'beneficiary'=>$beneficiary];
         }catch(\Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}
     }
@@ -39,7 +39,7 @@ final class WithdrawalService
                 $this->event($id,'admin',$adminId,'approved',$reason);
             }else{
                 $this->db->prepare("UPDATE financial_accounts SET reserved_minor=reserved_minor-:amount,updated_at=UTC_TIMESTAMP(6) WHERE id=:account AND reserved_minor>=:amount")->execute(['amount'=>$w['amount_minor'],'account'=>$w['financial_account_id']]);
-                $this->ledger('withdrawal_release',(int)$w['financial_account_id'],(int)$w['amount_minor'],$w['currency_code'],'withdrawal:'.$w['public_reference'].':release','Release rejected withdrawal '.$w['public_reference']);
+                $this->ledger('withdrawal_release',(int)$w['financial_account_id'],(int)$w['amount_minor'],$w['currency_code'],'withdrawal:'.$w['public_reference'].':release','Release rejected withdrawal '.$w['public_reference'],'customer_reserved','customer_available');
                 $this->db->prepare("UPDATE withdrawal_requests SET status='rejected',reviewed_by=:admin,reviewed_at=UTC_TIMESTAMP(6),review_reason=:reason,updated_at=UTC_TIMESTAMP(6) WHERE id=:id")->execute(['admin'=>$adminId,'reason'=>$reason,'id'=>$id]);
                 $this->event($id,'admin',$adminId,'rejected',$reason);
             }
@@ -52,13 +52,20 @@ final class WithdrawalService
         if(trim($reference)===''||strlen($reference)>160)throw new RuntimeException('A bank transfer reference is required.');
         $this->db->beginTransaction();try{$q=$this->db->prepare("SELECT * FROM withdrawal_requests WHERE id=:id FOR UPDATE");$q->execute(['id'=>$id]);$w=$q->fetch(PDO::FETCH_ASSOC);if(!$w||$w['status']!=='approved')throw new RuntimeException('Only approved withdrawals can be marked paid.');
             $this->db->prepare('UPDATE financial_accounts SET balance_minor=balance_minor-:amount,reserved_minor=reserved_minor-:amount,updated_at=UTC_TIMESTAMP(6) WHERE id=:account AND balance_minor>=:amount AND reserved_minor>=:amount')->execute(['amount'=>$w['amount_minor'],'account'=>$w['financial_account_id']]);
-            $this->ledger('withdrawal_settlement',(int)$w['financial_account_id'],(int)$w['amount_minor'],$w['currency_code'],'withdrawal:'.$w['public_reference'].':settle','Settle withdrawal '.$w['public_reference'].' bank ref '.$reference);
+            $this->ledger('withdrawal_settlement',(int)$w['financial_account_id'],(int)$w['amount_minor'],$w['currency_code'],'withdrawal:'.$w['public_reference'].':settle','Settle withdrawal '.$w['public_reference'].' bank ref '.$reference,'customer_reserved','treasury_payable');
             $this->db->prepare("UPDATE withdrawal_requests SET status='paid',review_reason=:reference,updated_at=UTC_TIMESTAMP(6) WHERE id=:id")->execute(['reference'=>$reference,'id'=>$id]);$this->event($id,'admin',$adminId,'marked_paid',$reference);$this->db->commit();
         }catch(\Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}
     }
     public function customerHistory(int $customerId):array{$q=$this->db->prepare('SELECT w.id,w.public_reference,w.amount_minor,w.fee_minor,w.currency_code,w.status,w.created_at,b.bank_name,b.account_name,b.account_number_last4 FROM withdrawal_requests w JOIN customer_bank_accounts b ON b.id=w.bank_account_id WHERE w.customer_id=:id ORDER BY w.created_at DESC LIMIT 100');$q->execute(['id'=>$customerId]);return $q->fetchAll(PDO::FETCH_ASSOC);}
     public function queue(string $status='pending_review'):array{$where=$status==='all'?'':'WHERE w.status=:status';$q=$this->db->prepare("SELECT w.*,c.email,c.display_name,b.bank_name,b.account_name,b.account_number_last4 FROM withdrawal_requests w JOIN customers c ON c.id=w.customer_id JOIN customer_bank_accounts b ON b.id=w.bank_account_id {$where} ORDER BY w.created_at LIMIT 200");$q->execute($status==='all'?[]:['status'=>$status]);return $q->fetchAll(PDO::FETCH_ASSOC);}
-    private function ledger(string $type,int $account,int $amount,string $currency,string $key,string $description):void{$this->db->prepare('INSERT INTO ledger_transactions(public_reference,transaction_type,status,idempotency_key,description,created_at) VALUES(:ref,:type,\'posted\',:key,:description,UTC_TIMESTAMP(6))')->execute(['ref'=>$this->ulid(),'type'=>$type,'key'=>$key,'description'=>$description]);$tx=(int)$this->db->lastInsertId();$this->db->prepare("INSERT INTO ledger_entries(transaction_id,account_id,entry_type,amount_minor,currency_code,created_at) VALUES(:tx,:account,'debit',:amount,:currency,UTC_TIMESTAMP(6))")->execute(['tx'=>$tx,'account'=>$account,'amount'=>$amount,'currency'=>$currency]);}
+    private function ledger(string $type,int $account,int $amount,string $currency,string $key,string $description,string $debitCode,string $creditCode):void
+    {
+        $this->db->prepare("INSERT INTO ledger_transactions(public_reference,transaction_type,status,idempotency_key,description,created_at) VALUES(:ref,:type,'posted',:key,:description,UTC_TIMESTAMP(6))")->execute(['ref'=>$this->ulid(),'type'=>$type,'key'=>$key,'description'=>$description]);
+        $tx=(int)$this->db->lastInsertId();
+        $entry=$this->db->prepare("INSERT INTO ledger_entries(transaction_id,account_id,ledger_account_code,entry_type,amount_minor,currency_code,created_at) VALUES(:tx,:account,:code,:side,:amount,:currency,UTC_TIMESTAMP(6))");
+        $entry->execute(['tx'=>$tx,'account'=>$account,'code'=>$debitCode,'side'=>'debit','amount'=>$amount,'currency'=>$currency]);
+        $entry->execute(['tx'=>$tx,'account'=>null,'code'=>$creditCode,'side'=>'credit','amount'=>$amount,'currency'=>$currency]);
+    }
     private function event(int $id,string $actor,int $actorId,string $event,?string $reason):void{$this->db->prepare('INSERT INTO withdrawal_events(withdrawal_id,actor_type,actor_id,event_type,reason,created_at) VALUES(:id,:actor,:actor_id,:event,:reason,UTC_TIMESTAMP(6))')->execute(['id'=>$id,'actor'=>$actor,'actor_id'=>$actorId,'event'=>$event,'reason'=>$reason]);}
     private function ulid():string{$time=(int)(microtime(true)*1000);$bytes=pack('J',$time).random_bytes(10);$alphabet='0123456789ABCDEFGHJKMNPQRSTVWXYZ';$bits='';foreach(str_split($bytes) as $b)$bits.=str_pad(decbin(ord($b)),8,'0',STR_PAD_LEFT);$out='';for($i=0;$i<26;$i++)$out.=$alphabet[bindec(str_pad(substr($bits,$i*5,5),5,'0'))];return substr($out,0,26);}
 }
