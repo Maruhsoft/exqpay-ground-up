@@ -1,0 +1,236 @@
+<?php
+declare(strict_types=1);
+
+namespace Exqpay\Tests\Integration\Database;
+
+use Exqpay\Database\Connection;
+use Exqpay\Database\MigrationRunner;
+use Exqpay\Auth\Customer\OAuth\PdoOAuthStateStore;
+use Exqpay\Compliance\KycEligibility;
+use Exqpay\Compliance\KycRequiredException;
+use Exqpay\Financial\BankAccountWhitelist;
+use Exqpay\Financial\BankAccountNotWhitelistedException;
+use Exqpay\Security\Mfa\SecretCipher;
+use Exqpay\Security\Principal;
+use Exqpay\Security\SessionStore;
+use Exqpay\Security\SessionToken;
+use Exqpay\Security\StepUpGuard;
+use PDO;
+use PHPUnit\Framework\TestCase;
+
+final class MySqlMigrationIntegrationTest extends TestCase
+{
+    private static ?PDO $db = null;
+
+    public static function setUpBeforeClass(): void
+    {
+        if (getenv('EXQPAY_MYSQL_INTEGRATION') !== '1') {
+            self::markTestSkipped('MySQL integration tests are enabled in the CI MySQL service.');
+        }
+        if (getenv('DB_NAME') !== 'exqpay_v2_test') {
+            self::fail('Integration tests are restricted to the disposable exqpay_v2_test database.');
+        }
+        self::$db = Connection::fromEnvironment();
+    }
+
+    public function testMigrationsApplyInOrderAndAreRecordedWithChecksums(): void
+    {
+        $runner = new MigrationRunner(self::$db, dirname(__DIR__, 3) . '/database/migrations');
+        $firstRun = $runner->migrate();
+
+        self::assertSame([
+            '0001_identity_security_foundation.sql',
+            '0002_authentication_challenges.sql',
+            '0003_customer_oauth_identity.sql',
+            '0004_customer_oauth_account_linking.sql',
+            '0005_customer_kyc_lifecycle.sql',
+            '0006_customer_bank_whitelist.sql',
+        ], $firstRun);
+
+        $rows = self::$db->query('SELECT migration, checksum FROM schema_migrations ORDER BY migration')->fetchAll(PDO::FETCH_ASSOC);
+        self::assertCount(6, $rows);
+        self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $rows[0]['checksum']);
+        self::assertSame([], $runner->migrate());
+
+        foreach (['customers', 'admins', 'customer_sessions', 'admin_sessions', 'mfa_methods', 'mfa_recovery_codes', 'auth_challenges', 'security_events', 'customer_oauth_identities', 'customer_oauth_states', 'customer_kyc_submissions', 'customer_kyc_documents', 'customer_kyc_review_events', 'customer_bank_accounts', 'customer_bank_account_events', 'customer_withdrawal_destinations'] as $table) {
+            $statement = self::$db->prepare('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name=:table');
+            $statement->execute(['table' => $table]);
+            self::assertSame(1, (int) $statement->fetchColumn(), "Expected table {$table} to exist.");
+        }
+    }
+
+
+    public function testCustomerOAuthStateIsConsumedOnceAndVerifierIsRecovered(): void
+    {
+        $runner = new MigrationRunner(self::$db, dirname(__DIR__, 3) . '/database/migrations');
+        $runner->migrate();
+        $store = new PdoOAuthStateStore(self::$db, new SecretCipher(random_bytes(SODIUM_CRYPTO_SECRETBOX_KEYBYTES)));
+        $state = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        $nonce = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        $verifier = rtrim(strtr(base64_encode(random_bytes(48)), '+/', '-_'), '=');
+        $redirect = 'https://exqpay.example/api/v1/auth/customer/google/callback';
+        $store->create('google', $state, $nonce, $verifier, $redirect);
+        $context = $store->consume('google', $state);
+        self::assertIsArray($context);
+        self::assertSame(hash('sha256', $nonce, true), $context['nonce_hash']);
+        self::assertSame($verifier, $context['code_verifier']);
+        self::assertSame($redirect, $context['redirect_uri']);
+        self::assertSame('login', $context['purpose']);
+        self::assertNull($context['customer_id']);
+        self::assertNull($store->consume('google', $state));
+    }
+
+    public function testOAuthLinkStateIsBoundToCustomerAndConsumedOnce(): void
+    {
+        $runner = new MigrationRunner(self::$db, dirname(__DIR__, 3) . '/database/migrations');
+        $runner->migrate();
+        $customerId = $this->createCustomer();
+        $store = new PdoOAuthStateStore(self::$db, new SecretCipher(random_bytes(SODIUM_CRYPTO_SECRETBOX_KEYBYTES)));
+        $state = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        $nonce = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        $verifier = rtrim(strtr(base64_encode(random_bytes(48)), '+/', '-_'), '=');
+        $redirect = 'https://exqpay.example/api/v1/auth/customer/google/link/callback';
+        $store->create('google', $state, $nonce, $verifier, $redirect, 600, 'link', $customerId);
+        $context = $store->consume('google', $state);
+        self::assertIsArray($context);
+        self::assertSame('link', $context['purpose']);
+        self::assertSame($customerId, $context['customer_id']);
+        self::assertNull($store->consume('google', $state));
+        $this->deleteCustomer($customerId);
+    }
+
+    public function testDatabaseUniquenessConstraintsProtectConcurrentGoogleIdentityLinks(): void
+    {
+        $runner = new MigrationRunner(self::$db, dirname(__DIR__, 3) . '/database/migrations');
+        $runner->migrate();
+        $first = $this->createCustomer();
+        $second = $this->createCustomer();
+        $insert = self::$db->prepare("INSERT INTO customer_oauth_identities (customer_id,provider,provider_subject,provider_email,email_verified,created_at) VALUES (:customer,'google',:subject,'verified@example.test',1,UTC_TIMESTAMP(6))");
+        $subject = 'shared-subject-' . bin2hex(random_bytes(8));
+        $insert->execute(['customer' => $first, 'subject' => $subject]);
+        try {
+            $insert->execute(['customer' => $second, 'subject' => $subject]);
+            self::fail('A Google subject must never be linked to two customers.');
+        } catch (\PDOException) {
+            self::assertTrue(true);
+        }
+        try {
+            $insert->execute(['customer' => $first, 'subject' => 'different-subject-' . bin2hex(random_bytes(8))]);
+            self::fail('A customer must not have two identities for the same provider.');
+        } catch (\PDOException) {
+            self::assertTrue(true);
+        }
+        self::assertSame(1, (int) self::$db->query("SELECT COUNT(*) FROM customer_oauth_identities WHERE customer_id={$first} AND provider='google'")->fetchColumn());
+        self::$db->prepare('DELETE FROM customer_oauth_identities WHERE customer_id IN (:first,:second)')->execute(['first'=>$first,'second'=>$second]);
+        $this->deleteCustomer($first);
+        $this->deleteCustomer($second);
+    }
+
+    private function createCustomer(): int
+    {
+        $public = strtoupper(substr(bin2hex(random_bytes(16)), 0, 26));
+        $email = 'oauth-' . bin2hex(random_bytes(8)) . '@example.test';
+        $insert = self::$db->prepare("INSERT INTO customers (public_id,email,email_normalized,display_name,status,created_at,updated_at) VALUES (:public,:email,:normalized,'OAuth test','active',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
+        $insert->execute(['public'=>$public,'email'=>$email,'normalized'=>$email]);
+        return (int) self::$db->lastInsertId();
+    }
+
+    private function deleteCustomer(int $id): void
+    {
+        // OAuth link-state rows intentionally retain their customer binding until expiry;
+        // remove them explicitly during disposable integration-test cleanup.
+        self::$db->prepare('DELETE FROM customer_oauth_states WHERE customer_id=:id')->execute(['id'=>$id]);
+        self::$db->prepare('DELETE FROM customers WHERE id=:id')->execute(['id'=>$id]);
+    }
+
+    public function testSessionStepUpLifecycleCanBeMarkedAndRevoked(): void
+    {
+        $runner = new MigrationRunner(self::$db, dirname(__DIR__, 3) . '/database/migrations');
+        $runner->migrate();
+        $customerId = $this->createCustomer();
+        $sessions = new SessionStore(self::$db, 1800);
+        $token = SessionToken::issue();
+        $expires = new \DateTimeImmutable('+1 hour');
+        $sessions->create(new Principal('customer', $customerId), $token, $expires);
+        $guard = new StepUpGuard(self::$db, 300);
+        self::assertFalse($guard->hasRecentMfa('customer', $token));
+        self::assertTrue($sessions->markMfaVerified('customer', $token, new \DateTimeImmutable('now', new \DateTimeZone('UTC'))));
+        self::assertTrue($guard->hasRecentMfa('customer', $token));
+        $sessions->revoke('customer', $token);
+        self::assertFalse($guard->hasRecentMfa('customer', $token));
+        self::$db->prepare('DELETE FROM customer_sessions WHERE customer_id=:id')->execute(['id'=>$customerId]);
+        $this->deleteCustomer($customerId);
+    }
+
+
+    public function testKycAndBankWhitelistGuardsRejectIneligibleCustomersAndDestinations(): void
+    {
+        $runner = new MigrationRunner(self::$db, dirname(__DIR__, 3) . '/database/migrations');
+        $runner->migrate();
+        $customerId = $this->createCustomer();
+        $kyc = new KycEligibility(self::$db, true, 'standard');
+
+        try {
+            $kyc->assertCustomerEligible($customerId, 'withdrawal.create');
+            self::fail('Unverified customers must be blocked.');
+        } catch (KycRequiredException) {
+            self::assertTrue(true);
+        }
+
+        self::$db->prepare("UPDATE customers SET kyc_status='approved',kyc_level='standard' WHERE id=:id")->execute(['id'=>$customerId]);
+        $kyc->assertCustomerEligible($customerId, 'withdrawal.create');
+
+        $insert = self::$db->prepare(
+            "INSERT INTO customer_bank_accounts
+             (customer_id,public_id,country_code,currency_code,bank_code,bank_name,account_number_ciphertext,
+              account_number_fingerprint,account_number_last4,account_name,ownership_status,whitelist_status,
+              verification_method,verified_at,whitelisted_at,created_at,updated_at)
+             VALUES (:customer,:public,'NG','NGN','TEST001','Test Bank',:cipher,:fingerprint,'1234','Test Customer',
+                     'verified','whitelisted','manual_review',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))"
+        );
+        $insert->bindValue(':customer', $customerId, PDO::PARAM_INT);
+        $insert->bindValue(':public', strtoupper(substr(bin2hex(random_bytes(16)),0,26)));
+        $insert->bindValue(':cipher', random_bytes(48), PDO::PARAM_LOB);
+        $insert->bindValue(':fingerprint', hash('sha256', random_bytes(32), true), PDO::PARAM_LOB);
+        $insert->execute();
+        $bankId = (int) self::$db->lastInsertId();
+
+        $guard = new BankAccountWhitelist(self::$db);
+        $destination = $guard->requireEligibleDestination($customerId, $bankId, 'NGN');
+        self::assertSame($bankId, $destination['id']);
+        self::assertSame('1234', $destination['account_number_last4']);
+
+        try {
+            $guard->requireEligibleDestination($customerId + 1000000, $bankId, 'NGN');
+            self::fail('A different customer must not use this bank account.');
+        } catch (BankAccountNotWhitelistedException) {
+            self::assertTrue(true);
+        }
+        try {
+            $guard->requireEligibleDestination($customerId, $bankId, 'USD');
+            self::fail('A currency-mismatched bank account must be rejected.');
+        } catch (BankAccountNotWhitelistedException) {
+            self::assertTrue(true);
+        }
+
+        self::$db->prepare('DELETE FROM customer_bank_accounts WHERE id=:id')->execute(['id'=>$bankId]);
+        $this->deleteCustomer($customerId);
+    }
+
+    public function testMigrationRunnerRejectsModifiedAppliedMigration(): void
+    {
+        $directory = sys_get_temp_dir() . '/exqpay-migrations-' . bin2hex(random_bytes(6));
+        mkdir($directory, 0700, true);
+        try {
+            file_put_contents($directory . '/0001_test.sql', 'CREATE TABLE migration_checksum_probe (id INT PRIMARY KEY);');
+            $runner = new MigrationRunner(self::$db, $directory);
+            self::assertSame(['0001_test.sql'], $runner->migrate());
+            file_put_contents($directory . '/0001_test.sql', 'CREATE TABLE migration_checksum_probe (id BIGINT PRIMARY KEY);');
+            $this->expectException(\RuntimeException::class);
+            $runner->migrate();
+        } finally {
+            self::$db->exec('DROP TABLE IF EXISTS migration_checksum_probe');
+            @rmdir($directory);
+        }
+    }
+}
