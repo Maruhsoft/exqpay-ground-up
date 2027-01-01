@@ -71,7 +71,8 @@ final class WithdrawalService
         $tx=(int)$this->db->lastInsertId();
         $entry=$this->db->prepare("INSERT INTO ledger_entries(transaction_id,account_id,ledger_account_code,entry_type,amount_minor,currency_code,created_at) VALUES(:tx,:account,:code,:side,:amount,:currency,UTC_TIMESTAMP(6))");
         $entry->execute(['tx'=>$tx,'account'=>$account,'code'=>$debitCode,'side'=>'debit','amount'=>$amount,'currency'=>$currency]);
-        $entry->execute(['tx'=>$tx,'account'=>null,'code'=>$creditCode,'side'=>'credit','amount'=>$amount,'currency'=>$currency]);
+        $creditAccount=$creditCode==='treasury_payable'?null:$account;
+        $entry->execute(['tx'=>$tx,'account'=>$creditAccount,'code'=>$creditCode,'side'=>'credit','amount'=>$amount,'currency'=>$currency]);
     }
     private function event(int $id,string $actor,int $actorId,string $event,?string $reason):void{$this->db->prepare('INSERT INTO withdrawal_events(withdrawal_id,actor_type,actor_id,event_type,reason,created_at) VALUES(:id,:actor,:actor_id,:event,:reason,UTC_TIMESTAMP(6))')->execute(['id'=>$id,'actor'=>$actor,'actor_id'=>$actorId,'event'=>$event,'reason'=>$reason]);}
     private function ulid():string{$time=(int)(microtime(true)*1000);$bytes=pack('J',$time).random_bytes(10);$alphabet='0123456789ABCDEFGHJKMNPQRSTVWXYZ';$bits='';foreach(str_split($bytes) as $b)$bits.=str_pad(decbin(ord($b)),8,'0',STR_PAD_LEFT);$out='';for($i=0;$i<26;$i++)$out.=$alphabet[bindec(str_pad(substr($bits,$i*5,5),5,'0'))];return substr($out,0,26);}
