@@ -131,6 +131,9 @@ final class MySqlMigrationIntegrationTest extends TestCase
 
     private function deleteCustomer(int $id): void
     {
+        // OAuth link-state rows intentionally retain their customer binding until expiry;
+        // remove them explicitly during disposable integration-test cleanup.
+        self::$db->prepare('DELETE FROM customer_oauth_states WHERE customer_id=:id')->execute(['id'=>$id]);
         self::$db->prepare('DELETE FROM customers WHERE id=:id')->execute(['id'=>$id]);
     }
 
