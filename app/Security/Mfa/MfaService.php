@@ -124,7 +124,7 @@ final class MfaService
             $event->execute(['id' => $principal->id]);
             $this->db->commit();
             return $codes;
-        } catch (\\Throwable $error) {
+        } catch (\Throwable $error) {
             if ($this->db->inTransaction()) $this->db->rollBack();
             throw $error;
         }
