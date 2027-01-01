@@ -11,5 +11,5 @@ interface OAuthProvider
     public function begin(string $redirectUri, array $scopes = ['openid', 'email', 'profile']): array;
 
     /** @return array{sub:string,email:string,email_verified:bool,name:string,nonce:string,issuer:string,audience:string} */
-    public function verifyCallback(string $code, string $state, string $codeVerifier, string $expectedNonce, string $redirectUri): array;
+    public function verifyCallback(string $code, string $state, string $codeVerifier, string $expectedNonceHash, string $redirectUri): array;
 }
