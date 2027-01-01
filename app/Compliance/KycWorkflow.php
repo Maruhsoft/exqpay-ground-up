@@ -4,10 +4,11 @@ namespace Exqpay\Compliance;
 
 use PDO;
 use RuntimeException;
+use Exqpay\\Security\\Mfa\\SecretCipher;
 
 final class KycWorkflow
 {
-    public function __construct(private PDO $db, private PrivateDocumentStorage $storage) {}
+    public function __construct(private PDO $db, private PrivateDocumentStorage $storage, private SecretCipher $cipher) {}
 
     public function status(int $customerId): array
     {
@@ -38,7 +39,7 @@ final class KycWorkflow
             $n=$this->db->prepare('SELECT COALESCE(MAX(submission_number),0)+1 FROM customer_kyc_submissions WHERE customer_id=:id');$n->execute(['id'=>$customerId]);$numbering=(int)$n->fetchColumn();
             $this->db->prepare("UPDATE customer_kyc_submissions SET status='superseded',updated_at=UTC_TIMESTAMP(6) WHERE customer_id=:id AND status IN ('pending','action_required')")->execute(['id'=>$customerId]);
             $insert=$this->db->prepare("INSERT INTO customer_kyc_submissions(customer_id,submission_number,status,legal_name,date_of_birth,country_code,residential_address,document_type,document_number_ciphertext,document_number_fingerprint,submitted_at,created_at,updated_at) VALUES(:customer,:num,'pending',:name,:dob,:country,:address,:type,:cipher,:fingerprint,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
-            $insert->execute(['customer'=>$customerId,'num'=>$numbering,'name'=>$legal,'dob'=>$dob,'country'=>$country,'address'=>$address,'type'=>$type,'cipher'=>sodium_crypto_secretbox($number,random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES),$this->keyPlaceholder()),'fingerprint'=>hash('sha256',strtolower($number),true)]);
+            $insert->execute(['customer'=>$customerId,'num'=>$numbering,'name'=>$legal,'dob'=>$dob,'country'=>$country,'address'=>$address,'type'=>$type,'cipher'=>$this->cipher->encrypt($number),'fingerprint'=>hash('sha256',strtolower($number),true)]);
             $submission=(int)$this->db->lastInsertId();
             foreach($uploads as $kind=>$f) {
                 $this->db->prepare('INSERT INTO customer_kyc_documents(submission_id,document_kind,storage_key,original_filename,detected_mime,byte_size,sha256,uploaded_at) VALUES(:sid,:kind,:key,:name,:mime,:size,:hash,UTC_TIMESTAMP(6))')->execute(['sid'=>$submission,'kind'=>$kind,'key'=>$f['key'],'name'=>$f['filename'],'mime'=>$f['mime'],'size'=>$f['size'],'hash'=>hex2bin($f['sha256'])]);
@@ -82,6 +83,5 @@ final class KycWorkflow
         $q=$this->db->prepare('SELECT id,document_kind,storage_key,original_filename,detected_mime,byte_size FROM customer_kyc_documents WHERE submission_id=:id AND deleted_at IS NULL ORDER BY id');$q->execute(['id'=>$submissionId]);return $q->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    private function required(array $data,string $key,int $max):string{$v=trim((string)($data[$key]??''));if($v===''||mb_strlen($v)>$max)throw new RuntimeException('Required identity information is missing or invalid.');return $v;}
-    private function keyPlaceholder():string{$key=base64_decode((string)(getenv('KYC_DOCUMENT_NUMBER_KEY')?:''),true);if($key===false||strlen($key)!==SODIUM_CRYPTO_SECRETBOX_KEYBYTES)throw new RuntimeException('KYC_DOCUMENT_NUMBER_KEY must be a base64-encoded 32-byte key.');return $key;}
+    private function required(array $data,string $key,int $max):string{$v=trim((string)($data[$key]??''));if($v===''||strlen($v)>$max)throw new RuntimeException('Required identity information is missing or invalid.');return $v;}
 }
