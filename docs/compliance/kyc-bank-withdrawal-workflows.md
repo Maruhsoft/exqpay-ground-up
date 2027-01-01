@@ -32,7 +32,7 @@ Amounts are integer minor units. The customer API sends `amount_minor`, `currenc
 2. It creates a pending review withdrawal, increases `reserved_minor`, and posts a balanced debit/credit journal pair from `customer_available` to `customer_reserved`.
 3. An administrator rejection releases the reservation and posts the inverse journal pair.
 4. An administrator approval leaves the amount reserved pending an actual bank transfer.
-5. Only after the bank transfer has been completed does an administrator mark the withdrawal paid with a bank reference. The transaction reduces balance and reserved amounts and posts a balanced pair from `customer_reserved` to `treasury_payable`.
+5. Only after the bank transfer has been completed does an administrator mark the withdrawal paid with a bank reference. The transaction reduces balance and reserved amounts and posts a balanced pair from `customer_reserved` to `treasury_cash` using the controlled chart of accounts.
 
 No bank payout is automatically initiated by this workflow. The app records the administrator's manual treasury payout confirmation. Repeated requests with the same customer idempotency key return the original request; reusing a key with different request details is rejected.
 
@@ -50,7 +50,7 @@ Set unique secrets per environment:
 
 For PHP hosting, set `upload_max_filesize=10M`, `post_max_size=42M`, and a suitable `max_file_uploads` (at least 4). Ensure the private storage directory is backed up securely and is never served by the web server. Key rotation requires a controlled decrypt/re-encrypt procedure; do not replace keys in place.
 
-Apply migrations in order with the v2 migration runner. Migrations 0007–0010 add withdrawal accounts/journals, customer idempotency, KYC actor audit metadata and payout references. The migrations are additive and must only run against the separate Exqpay v2 database.
+Apply migrations in order with the v2 migration runner. Migrations 0007–0011 add withdrawal accounts/journals, customer idempotency, KYC actor audit metadata, payout references and the controlled chart of accounts. The migrations are additive and must only run against the separate Exqpay v2 database.
 
 ## Current limits
 
