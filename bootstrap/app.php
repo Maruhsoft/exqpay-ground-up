@@ -62,12 +62,12 @@ $customerOAuth = static function () use (&$customerOAuthController): CustomerOAu
         $sessions,
         $lifetime
     );
-    $customerOAuthController = new CustomerOAuthController($service, $lifetime);
+    $customerOAuthController = new CustomerOAuthController($service, $sessions, new StepUpGuard($db, 300), $lifetime);
     return $customerOAuthController;
 };
 
 $router->get('/api/v1/auth/customer/google/start', static fn (Request $request): Response => $customerOAuth()->start($request));
-$router->get('/api/v1/auth/customer/google/callback', static fn (Request $request): Response => $customerOAuth()->callback($request));
+$router->get('/api/v1/auth/customer/google/callback', static fn (Request $request): Response => $customerOAuth()->callback($request));\n$router->add('POST', '/api/v1/auth/customer/google/link/start', static fn (Request $request): Response => $customerOAuth()->linkStart($request));\n$router->get('/api/v1/auth/customer/google/link/callback', static fn (Request $request): Response => $customerOAuth()->linkCallback($request));
 
 foreach (['customer', 'admin'] as $type) {
     $router->add('GET', "/api/v1/auth/{$type}/csrf", static fn (Request $request): Response => $controller()->csrf($request, $type));
