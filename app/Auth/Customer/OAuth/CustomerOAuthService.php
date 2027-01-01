@@ -49,7 +49,7 @@ final class CustomerOAuthService
         $normalizedEmail = strtolower(trim($email));
         $name = is_string($claims['name'] ?? null) ? trim($claims['name']) : '';
         if ($name === '') $name = strstr($normalizedEmail, '@', true) ?: 'Exqpay customer';
-        $name = mb_substr($name, 0, 120);
+        $name = function_exists('mb_substr') ? mb_substr($name, 0, 120) : substr($name, 0, 120);
 
         $this->db->beginTransaction();
         try {
