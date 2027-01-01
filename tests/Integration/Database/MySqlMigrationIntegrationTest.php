@@ -149,6 +149,7 @@ final class MySqlMigrationIntegrationTest extends TestCase
         self::assertTrue($guard->hasRecentMfa('customer', $token));
         $sessions->revoke('customer', $token);
         self::assertFalse($guard->hasRecentMfa('customer', $token));
+        self::$db->prepare('DELETE FROM customer_sessions WHERE customer_id=:id')->execute(['id'=>$customerId]);
         $this->deleteCustomer($customerId);
     }
 
