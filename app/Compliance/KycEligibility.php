@@ -42,5 +42,3 @@ final class KycEligibility
         }
     }
 }
-
-final class KycRequiredException extends RuntimeException {}
