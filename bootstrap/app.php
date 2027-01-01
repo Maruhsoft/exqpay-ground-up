@@ -2,10 +2,14 @@
 
 declare(strict_types=1);
 
+use Exqpay\Database\Connection;
+use Exqpay\Http\Controller\AuthController;
 use Exqpay\Http\Request;
-use Exqpay\Http\RequestTooLargeException;
 use Exqpay\Http\Response;
 use Exqpay\Http\Router;
+use Exqpay\Security\Auth\AuthenticationService;
+use Exqpay\Security\Mfa\MfaCipherFactory;
+use Exqpay\Security\SessionStore;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
@@ -18,6 +22,35 @@ $router->get('/api/v1/health', static function (Request $request): Response {
         'api_version' => 'v1',
     ], 200, $request->requestId);
 });
+
+// Database and secret access remain lazy so health checks do not depend on the DB.
+$authController = null;
+$controller = static function () use (&$authController): AuthController {
+    if ($authController instanceof AuthController) {
+        return $authController;
+    }
+
+    $db = Connection::fromEnvironment();
+    $sessionLifetime = max(300, (int) (getenv('SESSION_ABSOLUTE_TIMEOUT') ?: 43200));
+    $idleTimeout = max(60, (int) (getenv('SESSION_IDLE_TIMEOUT') ?: 1800));
+    $sessions = new SessionStore($db, $idleTimeout);
+    $authentication = new AuthenticationService(
+        $db,
+        $sessions,
+        MfaCipherFactory::fromEnvironment(),
+        $sessionLifetime
+    );
+    $authController = new AuthController($authentication, $sessions, $sessionLifetime);
+
+    return $authController;
+};
+
+foreach (['customer', 'admin'] as $type) {
+    $router->add('GET', "/api/v1/auth/{$type}/csrf", static fn (Request $request): Response => $controller()->csrf($request, $type));
+    $router->add('POST', "/api/v1/auth/{$type}/login", static fn (Request $request): Response => $controller()->login($request, $type));
+    $router->add('POST', "/api/v1/auth/{$type}/mfa/verify", static fn (Request $request): Response => $controller()->verifyMfa($request, $type));
+    $router->add('POST', "/api/v1/auth/{$type}/logout", static fn (Request $request): Response => $controller()->logout($request, $type));
+}
 
 return static function (Request $request) use ($router): Response {
     try {
