@@ -90,7 +90,7 @@ final class Response
             || ($parts['path'] ?? '') !== '/o/oauth2/v2/auth'
             || isset($parts['user']) || isset($parts['pass']) || isset($parts['port'])
             || preg_match('/[\\r\\n\\x00-\\x1F]/', $location)) {
-            throw new \\InvalidArgumentException('Invalid Google authorization redirect.');
+            throw new \InvalidArgumentException('Invalid Google authorization redirect.');
         }
         return new self(302, [
             'Location' => $location,
