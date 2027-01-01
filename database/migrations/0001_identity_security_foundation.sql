@@ -54,7 +54,7 @@ CREATE TABLE mfa_methods (
  principal_id BIGINT UNSIGNED NOT NULL, method_type ENUM('totp') NOT NULL DEFAULT 'totp',
  secret_ciphertext VARBINARY(1024) NOT NULL, key_version SMALLINT UNSIGNED NOT NULL,
  state ENUM('pending','active','revoked') NOT NULL DEFAULT 'pending',
- confirmed_at DATETIME(6) NULL, last_used_step BIGINT NULL, created_at DATETIME(6) NOT NULL,
+ confirmed_at DATETIME(6) NULL, last_used_step BIGINT NULL, failed_attempts TINYINT UNSIGNED NOT NULL DEFAULT 0, locked_at DATETIME(6) NULL, created_at DATETIME(6) NOT NULL,
  KEY ix_mfa_principal(principal_type,principal_id,state)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 CREATE TABLE mfa_recovery_codes (
