@@ -54,7 +54,7 @@ final class GoogleOidcProvider implements OAuthProvider
         return ['authorization_url' => $url, 'state' => $state, 'code_verifier' => $verifier, 'nonce' => $nonce];
     }
 
-    public function verifyCallback(string $code, string $state, string $codeVerifier, string $expectedNonce, string $redirectUri): array
+    public function verifyCallback(string $code, string $state, string $codeVerifier, string $expectedNonceHash, string $redirectUri): array
     {
         if ($code === '' || strlen($code) > 4096 || $state === '' || $codeVerifier === '' || $expectedNonce === '') {
             throw new RuntimeException('Invalid Google OAuth callback.');
@@ -73,7 +73,7 @@ final class GoogleOidcProvider implements OAuthProvider
         if (!is_string($idToken) || $idToken === '') {
             throw new RuntimeException('Google did not return an OpenID Connect ID token.');
         }
-        $claims = $this->tokens->verify($idToken, $this->clientId, self::ISSUER, $expectedNonce);
+        $claims = $this->tokens->verify($idToken, $this->clientId, self::ISSUER, $expectedNonceHash);
         if (($claims['email_verified'] ?? false) !== true || trim((string) ($claims['sub'] ?? '')) === '') {
             throw new RuntimeException('Google customer identity is not verified.');
         }
