@@ -7,6 +7,9 @@ use Exqpay\Http\Request;
 use Exqpay\Http\Response;
 use Exqpay\Security\CsrfToken;
 use Exqpay\Security\SessionCookiePolicy;
+use Exqpay\Security\SessionStore;
+use Exqpay\Security\StepUpGuard;
+use Exqpay\Security\Principal;
 use RuntimeException;
 
 final class CustomerOAuthController
