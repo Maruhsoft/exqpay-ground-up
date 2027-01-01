@@ -4,7 +4,7 @@ namespace Exqpay\Tests\Unit;
 use Exqpay\Security\Mfa\Totp;
 use PHPUnit\Framework\TestCase;
 final class TotpTest extends TestCase {
- public function testRfc6238Sha1SixDigitVectorAtUnixTime59():void {self::assertSame(287082,Totp::verify('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ','287082',59,0));}
+ public function testRfc6238Sha1SixDigitVectorAtUnixTime59():void {self::assertSame(1,Totp::verify('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ','287082',59,0));}
  public function testRejectsInvalidAndReplayedCodes():void {
   $secret=Totp::generateSecret();$timestamp=1700000000;$step=intdiv($timestamp,30);
   $reflection=new \ReflectionClass(Totp::class);$method=$reflection->getMethod('code');$method->setAccessible(true);$code=$method->invoke(null,$secret,$step);
