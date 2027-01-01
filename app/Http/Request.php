@@ -56,15 +56,15 @@ final class Request
         }
 
         $contentLength = filter_var($_SERVER['CONTENT_LENGTH'] ?? 0, FILTER_VALIDATE_INT);
-        if ($contentLength !== false && $contentLength > 1_048_576) {
+        if ($contentLength !== false && $contentLength > 12_582_912) {
             throw new RequestTooLargeException();
         }
 
-        $body = file_get_contents('php://input', false, null, 0, 1_048_577);
+        $body = file_get_contents('php://input', false, null, 0, 12_582_913);
         if ($body === false) {
             $body = '';
         }
-        if (strlen($body) > 1_048_576) {
+        if (strlen($body) > 12_582_912) {
             throw new RequestTooLargeException();
         }
 
