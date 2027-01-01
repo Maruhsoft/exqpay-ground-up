@@ -42,7 +42,7 @@ final class Router
             $allowed = array_values(array_unique($allowed));
 
             if ($request->method === 'OPTIONS') {
-                return Response::json(['success' => true, 'data' => null], 204, [
+                return Response::json(['success' => true, 'data' => null], 200, [
                     'Allow' => implode(', ', $allowed),
                 ]);
             }
