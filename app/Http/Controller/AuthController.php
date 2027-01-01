@@ -133,6 +133,21 @@ final class AuthController
         ]);
     }
 
+    public function rotateAdminRecoveryCodes(Request $request, string $type): Response
+    {
+        if ($type !== 'admin') return $this->notFound($request);
+        if (!$this->csrfValid($request, $type)) return $this->csrfFailure($request);
+        $principal = $this->authenticatedPrincipal($request, $type);
+        if ($principal === null) return Response::failure('UNAUTHENTICATED', 'Authentication is required.', 401, [], $request->requestId);
+        $body = $request->json() ?? [];
+        $code = is_string($body['code'] ?? null) ? $body['code'] : '';
+        try {
+            $codes = $this->mfa->rotateAdminRecoveryCodes($principal, $code);
+            return Response::json(['success' => true, 'data' => ['status' => 'rotated', 'recovery_codes' => $codes, 'display_once' => true], 'meta' => ['request_id' => $request->requestId]], 200);
+        } catch (RuntimeException) {
+            return Response::failure('RECOVERY_CODE_ROTATION_FAILED', 'Recovery codes could not be rotated. Verify your current authenticator code.', 403, [], $request->requestId);
+        }
+    }
     public function beginMfaEnrollment(Request $request, string $type): Response
     {
         if ($type !== 'customer') return $this->notFound($request);
