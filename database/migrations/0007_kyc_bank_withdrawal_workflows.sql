@@ -24,7 +24,8 @@ CREATE TABLE ledger_transactions (
 CREATE TABLE ledger_entries (
  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
  transaction_id BIGINT UNSIGNED NOT NULL,
- account_id BIGINT UNSIGNED NOT NULL,
+ account_id BIGINT UNSIGNED NULL,
+ ledger_account_code VARCHAR(80) NOT NULL DEFAULT 'customer_available',
  entry_type ENUM('debit','credit') NOT NULL,
  amount_minor BIGINT UNSIGNED NOT NULL,
  currency_code CHAR(3) NOT NULL,
@@ -69,8 +70,6 @@ CREATE TABLE withdrawal_events (
  KEY ix_withdrawal_event(withdrawal_id,created_at),
  CONSTRAINT fk_withdrawal_event FOREIGN KEY(withdrawal_id) REFERENCES withdrawal_requests(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-ALTER TABLE permissions
- ADD UNIQUE KEY uq_permission_code(code);
 INSERT IGNORE INTO permissions(code,description) VALUES
  ('kyc.read','View identity verification submissions'),
  ('kyc.review','Review identity verification submissions'),
