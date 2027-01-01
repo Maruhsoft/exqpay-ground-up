@@ -25,7 +25,7 @@ final class Response
     }
 
     /** @param array<string, mixed> $fields
-     *  @param array<string, string> $headers
+     *  @param array<string, string|list<string>> $headers
      */
     public static function failure(
         string $code,
@@ -71,7 +71,9 @@ final class Response
     {
         http_response_code($this->status);
         foreach ($this->headers as $name => $value) {
-            header($name . ': ' . $value);
+            foreach (is_array($value) ? $value : [$value] as $headerValue) {
+                header($name . ': ' . $headerValue, $name !== 'Set-Cookie' || count(is_array($value) ? $value : [$value]) === 1);
+            }
         }
         echo $this->body;
     }
