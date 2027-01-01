@@ -18,7 +18,7 @@ final class CustomerOAuthController
         try {
             $redirect = $this->callbackUri();
             $url = $this->oauth->begin('google',$redirect);
-            return Response::json(['success'=>true,'data'=>['provider'=>'google','authorization_url'=>$url],'meta'=>['request_id'=>$request->requestId]],200);
+            return Response::providerRedirect($url);
         } catch (RuntimeException) {
             return Response::failure('OAUTH_UNAVAILABLE','Google sign-in is temporarily unavailable.',503,[],$request->requestId);
         }
