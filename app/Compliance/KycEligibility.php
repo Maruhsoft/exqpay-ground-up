@@ -20,6 +20,13 @@ final class KycEligibility
         }
     }
 
+    public static function fromEnvironment(PDO $db): self
+    {
+        $required = filter_var(getenv('KYC_REQUIRED') === false ? 'true' : getenv('KYC_REQUIRED'), FILTER_VALIDATE_BOOLEAN);
+        $minimumLevel = (string) (getenv('KYC_MINIMUM_LEVEL') ?: 'standard');
+        return new self($db, $required, $minimumLevel);
+    }
+
     public function assertCustomerEligible(int $customerId, string $action): void
     {
         if (!$this->required) {
