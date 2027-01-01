@@ -78,6 +78,13 @@ final class KycWorkflow
         }catch(\Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}
     }
 
+    public function documentMetadata(int $submissionId): array
+    {
+        $q=$this->db->prepare('SELECT id,document_kind,original_filename,detected_mime,byte_size,uploaded_at FROM customer_kyc_documents WHERE submission_id=:id AND deleted_at IS NULL ORDER BY id');
+        $q->execute(['id'=>$submissionId]);
+        return $q->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     public function documents(int $submissionId): array
     {
         $q=$this->db->prepare('SELECT id,document_kind,storage_key,original_filename,detected_mime,byte_size FROM customer_kyc_documents WHERE submission_id=:id AND deleted_at IS NULL ORDER BY id');$q->execute(['id'=>$submissionId]);return $q->fetchAll(PDO::FETCH_ASSOC);
