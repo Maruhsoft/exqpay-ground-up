@@ -51,6 +51,7 @@ foreach (['customer', 'admin'] as $type) {
     $router->add('POST', "/api/v1/auth/{$type}/mfa/enroll", static fn (Request $request): Response => $controller()->beginMfaEnrollment($request, $type));
     $router->add('POST', "/api/v1/auth/{$type}/mfa/confirm", static fn (Request $request): Response => $controller()->confirmMfaEnrollment($request, $type));
     $router->add('POST', "/api/v1/auth/{$type}/mfa/disable", static fn (Request $request): Response => $controller()->disableMfa($request, $type));
+    $router->add('POST', "/api/v1/auth/{$type}/mfa/recovery-codes/rotate", static fn (Request $request): Response => $controller()->rotateAdminRecoveryCodes($request, $type));
 }
 
 return static function (Request $request) use ($router): Response {
