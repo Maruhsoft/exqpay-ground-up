@@ -41,7 +41,7 @@ final class WithdrawalService
             $q=$this->db->prepare('SELECT * FROM withdrawal_requests WHERE id=:id FOR UPDATE');$q->execute(['id'=>$id]);$w=$q->fetch(PDO::FETCH_ASSOC);
             if(!$w||$w['status']!=='pending_review')throw new RuntimeException('Withdrawal is no longer pending review.');
             if($decision==='approve'){
-                // Approval releases the reservation into a payable instruction. It does not claim that a bank transfer has occurred.
+                // Approval leaves the funds reserved for a payable instruction. It does not claim that a bank transfer has occurred.
                 $this->db->prepare("UPDATE withdrawal_requests SET status='approved',reviewed_by=:admin,reviewed_at=UTC_TIMESTAMP(6),updated_at=UTC_TIMESTAMP(6) WHERE id=:id")->execute(['admin'=>$adminId,'id'=>$id]);
                 $this->event($id,'admin',$adminId,'approved',$reason);
             }else{
