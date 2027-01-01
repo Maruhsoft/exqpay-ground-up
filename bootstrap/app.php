@@ -55,6 +55,7 @@ $router->get('/api/v1/customer/kyc',static fn(Request $r):Response=>$compliance(
 $router->add('POST','/api/v1/customer/kyc/submissions',static fn(Request $r):Response=>$compliance()->customerKycSubmit($r));
 $router->get('/api/v1/admin/kyc/submissions',static fn(Request $r):Response=>$compliance()->adminKycQueue($r));
 $router->add('POST','/api/v1/admin/kyc/review',static fn(Request $r):Response=>$compliance()->adminKycReview($r));
+$router->get('/api/v1/admin/kyc/documents',static fn(Request $r):Response=>$compliance()->adminKycDocuments($r));
 $router->get('/api/v1/admin/kyc/document',static fn(Request $r):Response=>$compliance()->adminKycDocument($r));
 $router->get('/api/v1/customer/bank-accounts',static fn(Request $r):Response=>$compliance()->customerBankAccounts($r));
 $router->add('POST','/api/v1/customer/bank-accounts',static fn(Request $r):Response=>$compliance()->customerBankAdd($r));
