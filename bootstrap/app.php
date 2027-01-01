@@ -20,7 +20,8 @@ use Exqpay\Security\Mfa\MfaService;
 use Exqpay\Security\SessionStore;
 use Exqpay\Security\StepUpGuard;
 
-require dirname(__DIR__) . '/vendor/autoload.php';\nEnvironment::load(dirname(__DIR__) . '/.env');
+require dirname(__DIR__) . '/vendor/autoload.php';
+Environment::load(dirname(__DIR__) . '/.env');
 
 $router = new Router();
 $router->get('/api/v1/health', static fn (Request $request): Response => Response::success([
