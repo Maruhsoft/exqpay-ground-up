@@ -17,6 +17,7 @@ use Exqpay\Security\Auth\AuthenticationService;
 use Exqpay\Security\Mfa\MfaCipherFactory;
 use Exqpay\Security\Mfa\MfaService;
 use Exqpay\Security\SessionStore;
+use Exqpay\Security\StepUpGuard;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
