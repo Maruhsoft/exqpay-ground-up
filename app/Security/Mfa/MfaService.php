@@ -17,6 +17,11 @@ final class MfaService
         $ciphertext = $this->cipher->encrypt($secret);
         $this->db->beginTransaction();
         try {
+            $identityTable = $principal->type === 'customer' ? 'customers' : 'admins';
+            $identity = $this->db->prepare("SELECT id FROM {$identityTable} WHERE id=:id AND status='active' LIMIT 1 FOR UPDATE");
+            $identity->execute(['id' => $principal->id]);
+            if ($identity->fetchColumn() === false) throw new RuntimeException('Active account is required for MFA enrollment.');
+
             $active = $this->db->prepare(
                 "SELECT id FROM mfa_methods WHERE principal_type=:type AND principal_id=:id AND state='active' LIMIT 1 FOR UPDATE"
             );
@@ -54,20 +59,27 @@ final class MfaService
         $this->db->beginTransaction();
         try {
             $query = $this->db->prepare(
-                "SELECT id,secret_ciphertext FROM mfa_methods
+                "SELECT id,secret_ciphertext,failed_attempts,locked_at FROM mfa_methods
                  WHERE principal_type=:type AND principal_id=:id AND state='pending'
                  ORDER BY id DESC LIMIT 1 FOR UPDATE"
             );
             $query->execute(['type' => $principal->type, 'id' => $principal->id]);
             $method = $query->fetch(PDO::FETCH_ASSOC);
-            if (!$method) throw new RuntimeException('No pending MFA enrollment exists.');
+            if (!$method || $method['locked_at'] !== null || (int) $method['failed_attempts'] >= 5) throw new RuntimeException('No usable pending MFA enrollment exists.');
 
             $secret = $this->cipher->decrypt($method['secret_ciphertext']);
             $step = Totp::verify($secret, trim($code));
-            if ($step === null) throw new RuntimeException('The authenticator code is invalid or expired.');
+            if ($step === null) {
+                $attempts = min(255, (int) $method['failed_attempts'] + 1);
+                $lockClause = $attempts >= 5 ? ',locked_at=UTC_TIMESTAMP(6)' : '';
+                $failed = $this->db->prepare("UPDATE mfa_methods SET failed_attempts=:attempts{$lockClause} WHERE id=:id AND state='pending'");
+                $failed->execute(['attempts' => $attempts, 'id' => $method['id']]);
+                $this->db->commit();
+                throw new RuntimeException('The authenticator code is invalid or expired.');
+            }
 
             $activate = $this->db->prepare(
-                "UPDATE mfa_methods SET state='active',confirmed_at=UTC_TIMESTAMP(6),last_used_step=:step WHERE id=:id AND state='pending'"
+                "UPDATE mfa_methods SET state='active',confirmed_at=UTC_TIMESTAMP(6),last_used_step=:step,failed_attempts=0 WHERE id=:id AND state='pending'"
             );
             $activate->execute(['step' => $step, 'id' => $method['id']]);
             if ($activate->rowCount() !== 1) throw new RuntimeException('MFA enrollment could not be confirmed.');
