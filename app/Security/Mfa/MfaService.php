@@ -17,6 +17,13 @@ final class MfaService
         $ciphertext = $this->cipher->encrypt($secret);
         $this->db->beginTransaction();
         try {
+            $active = $this->db->prepare(
+                "SELECT id FROM mfa_methods WHERE principal_type=:type AND principal_id=:id AND state='active' LIMIT 1 FOR UPDATE"
+            );
+            $active->execute(['type' => $principal->type, 'id' => $principal->id]);
+            if ($active->fetchColumn() !== false) {
+                throw new RuntimeException('MFA is already enabled. Verify the existing factor before replacing it.');
+            }
             $revoke = $this->db->prepare(
                 "UPDATE mfa_methods SET state='revoked' WHERE principal_type=:type AND principal_id=:id AND state='pending'"
             );
