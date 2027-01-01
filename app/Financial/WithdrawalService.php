@@ -13,14 +13,21 @@ final class WithdrawalService
     public function request(int $customerId,int $bankId,int $amount,string $currency,string $idempotencyKey,string $note=''):array
     {
         if($amount<1||!preg_match('/^[A-Z]{3}$/D',$currency)||!preg_match('/^[A-Za-z0-9._:-]{16,120}$/D',$idempotencyKey)||strlen($note)>500)throw new RuntimeException('Invalid withdrawal request.');
+        $existing=$this->db->prepare('SELECT id,public_reference,status,amount_minor,currency_code,bank_account_id FROM withdrawal_requests WHERE customer_id=:customer AND idempotency_key=:key LIMIT 1');
+        $existing->execute(['customer'=>$customerId,'key'=>$idempotencyKey]);
+        $prior=$existing->fetch(PDO::FETCH_ASSOC);
+        if($prior){
+            if((int)$prior['amount_minor']!==$amount||(string)$prior['currency_code']!==$currency||(int)$prior['bank_account_id']!==$bankId)throw new RuntimeException('This idempotency key was already used for a different withdrawal request.');
+            return ['id'=>(int)$prior['id'],'reference'=>$prior['public_reference'],'status'=>$prior['status'],'amount_minor'=>(int)$prior['amount_minor'],'currency_code'=>$prior['currency_code']];
+        }
         $this->db->beginTransaction();try{
             $this->kyc->assertCustomerEligible($customerId,'withdrawal');
             $beneficiary=$this->whitelist->requireEligibleDestination($customerId,$bankId,$currency);
             $q=$this->db->prepare('SELECT id,balance_minor,reserved_minor FROM financial_accounts WHERE customer_id=:customer AND currency_code=:currency FOR UPDATE');$q->execute(['customer'=>$customerId,'currency'=>$currency]);$account=$q->fetch(PDO::FETCH_ASSOC);
             if(!$account)throw new RuntimeException('No funded account is available for this currency.');
             if((int)$account['balance_minor']-(int)$account['reserved_minor']<$amount)throw new RuntimeException('Insufficient available balance.');
-            $ref=$this->ulid();$ins=$this->db->prepare("INSERT INTO withdrawal_requests(public_reference,customer_id,financial_account_id,bank_account_id,amount_minor,currency_code,status,customer_note,created_at,updated_at) VALUES(:ref,:customer,:account,:bank,:amount,:currency,'pending_review',:note,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
-            $ins->execute(['ref'=>$ref,'customer'=>$customerId,'account'=>$account['id'],'bank'=>$beneficiary['id'],'amount'=>$amount,'currency'=>$currency,'note'=>$note?:null]);$id=(int)$this->db->lastInsertId();
+            $ref=$this->ulid();$ins=$this->db->prepare("INSERT INTO withdrawal_requests(public_reference,idempotency_key,customer_id,financial_account_id,bank_account_id,amount_minor,currency_code,status,customer_note,created_at,updated_at) VALUES(:ref,:key,:customer,:account,:bank,:amount,:currency,'pending_review',:note,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
+            $ins->execute(['ref'=>$ref,'key'=>$idempotencyKey,'customer'=>$customerId,'account'=>$account['id'],'bank'=>$beneficiary['id'],'amount'=>$amount,'currency'=>$currency,'note'=>$note?:null]);$id=(int)$this->db->lastInsertId();
             $this->db->prepare('UPDATE financial_accounts SET reserved_minor=reserved_minor+:amount,updated_at=UTC_TIMESTAMP(6) WHERE id=:id')->execute(['amount'=>$amount,'id'=>$account['id']]);
             $this->ledger('withdrawal_reserve',(int)$account['id'],$amount,$currency,'withdrawal:'.$ref.':reserve','Reserve for withdrawal '.$ref,'customer_available','customer_reserved');
             $this->event($id,'customer',$customerId,'requested',null);$this->db->commit();return ['id'=>$id,'reference'=>$ref,'status'=>'pending_review','amount_minor'=>$amount,'currency_code'=>$currency,'beneficiary'=>$beneficiary];
@@ -51,7 +58,7 @@ final class WithdrawalService
     {
         if(trim($reference)===''||strlen($reference)>160)throw new RuntimeException('A bank transfer reference is required.');
         $this->db->beginTransaction();try{$q=$this->db->prepare("SELECT * FROM withdrawal_requests WHERE id=:id FOR UPDATE");$q->execute(['id'=>$id]);$w=$q->fetch(PDO::FETCH_ASSOC);if(!$w||$w['status']!=='approved')throw new RuntimeException('Only approved withdrawals can be marked paid.');
-            $this->db->prepare('UPDATE financial_accounts SET balance_minor=balance_minor-:amount,reserved_minor=reserved_minor-:amount,updated_at=UTC_TIMESTAMP(6) WHERE id=:account AND balance_minor>=:amount AND reserved_minor>=:amount')->execute(['amount'=>$w['amount_minor'],'account'=>$w['financial_account_id']]);
+            $settle=$this->db->prepare('UPDATE financial_accounts SET balance_minor=balance_minor-:amount,reserved_minor=reserved_minor-:amount,updated_at=UTC_TIMESTAMP(6) WHERE id=:account AND balance_minor>=:amount AND reserved_minor>=:amount');$settle->execute(['amount'=>$w['amount_minor'],'account'=>$w['financial_account_id']]);if($settle->rowCount()!==1)throw new RuntimeException('The reserved funds could not be settled.');
             $this->ledger('withdrawal_settlement',(int)$w['financial_account_id'],(int)$w['amount_minor'],$w['currency_code'],'withdrawal:'.$w['public_reference'].':settle','Settle withdrawal '.$w['public_reference'].' bank ref '.$reference,'customer_reserved','treasury_payable');
             $this->db->prepare("UPDATE withdrawal_requests SET status='paid',review_reason=:reference,updated_at=UTC_TIMESTAMP(6) WHERE id=:id")->execute(['reference'=>$reference,'id'=>$id]);$this->event($id,'admin',$adminId,'marked_paid',$reference);$this->db->commit();
         }catch(\Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}
