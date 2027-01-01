@@ -29,7 +29,9 @@ TOTP verification uses a narrow time window and rejects already accepted time st
 
 ## Implemented application primitives
 
-- `AuthenticationService` isolates customer email login from administrator username/email login, uses generic credential failures, records attempts and requires administrator MFA.
+- `AuthenticationService` isolates customer email login from administrator username/email login, uses generic credential failures, records attempts, requires administrator MFA and issues no full session until a required MFA challenge is passed.
+- HTTP routes are grouped under `/api/v1/auth/customer/*` and `/api/v1/auth/admin/*`; each has its own CSRF token, session cookie and login/MFA/logout path. Login uses JSON plus double-submit CSRF validation; session tokens are only delivered as HttpOnly cookies.
+- `bin/provision-admin.php <username> <email>` creates the initial owner administrator with mandatory MFA already enabled. Apply migrations and the RBAC seed first; run it from a trusted server terminal and securely save the one-time authenticator secret and recovery codes.
 - MFA login challenges are opaque, hashed at rest, expire after five minutes, and are consumed once. Completion rechecks account status and active MFA configuration.
 - TOTP verification rejects replayed time steps. Recovery codes are password-hashed, individually consumed and only returned once at enrollment confirmation.
 - `MfaService` supports pending enrollment, confirmation, recovery-code issuance and customer MFA disablement. Administrator MFA cannot be disabled through this service; customer sessions are revoked when MFA is disabled.
@@ -38,11 +40,11 @@ TOTP verification uses a narrow time window and rejects already accepted time st
 - `CsrfToken` provides cryptographically random synchronizer tokens and constant-time comparison.
 - `MfaCipherFactory` expects `MFA_ENCRYPTION_KEY` as base64-encoded 32-byte key material. Generate a key with `php -r 'echo base64_encode(random_bytes(SODIUM_CRYPTO_SECRETBOX_KEYBYTES)), PHP_EOL;'` and store it in a secret manager, never in source control.
 
-## Operational requirements before enabling login
+## Operational requirements before production use
 
-- Add request-level rate limits by identifier and IP, generic login errors, and enumeration-resistant response timing.
+- Tune and monitor the current database-backed login throttling by identifier/IP; add edge-level request throttling and alerting.
 - Record login attempts and security events without storing passwords, TOTP codes, recovery plaintext, or secrets.
 - Use Argon2id password hashes and password_needs_rehash on successful authentication.
-- CSRF protection is mandatory for cookie-authenticated state changes.
+- CSRF protection is mandatory for cookie-authenticated state changes; the current auth endpoints enforce double-submit CSRF tokens.
 - Add integration tests for session isolation, revocation, expiry, suspended accounts, permission denial, MFA enrollment, replay, recovery-code single use, and admin step-up.
 - Migration runner must track applied migration names/checksums and apply each migration transactionally where MySQL DDL semantics permit. This migration is for the new v2 database only.
