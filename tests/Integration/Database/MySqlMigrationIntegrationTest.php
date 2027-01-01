@@ -31,14 +31,15 @@ final class MySqlMigrationIntegrationTest extends TestCase
         self::assertSame([
             '0001_identity_security_foundation.sql',
             '0002_authentication_challenges.sql',
+            '0003_customer_oauth_identity.sql',
         ], $firstRun);
 
         $rows = self::$db->query('SELECT migration, checksum FROM schema_migrations ORDER BY migration')->fetchAll(PDO::FETCH_ASSOC);
-        self::assertCount(2, $rows);
+        self::assertCount(3, $rows);
         self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $rows[0]['checksum']);
         self::assertSame([], $runner->migrate());
 
-        foreach (['customers', 'admins', 'customer_sessions', 'admin_sessions', 'mfa_methods', 'mfa_recovery_codes', 'auth_challenges', 'security_events'] as $table) {
+        foreach (['customers', 'admins', 'customer_sessions', 'admin_sessions', 'mfa_methods', 'mfa_recovery_codes', 'auth_challenges', 'security_events', 'customer_oauth_identities', 'customer_oauth_states'] as $table) {
             $statement = self::$db->prepare('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name=:table');
             $statement->execute(['table' => $table]);
             self::assertSame(1, (int) $statement->fetchColumn(), "Expected table {$table} to exist.");
