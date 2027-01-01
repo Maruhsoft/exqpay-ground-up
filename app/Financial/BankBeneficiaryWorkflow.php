@@ -31,9 +31,9 @@ final class BankBeneficiaryWorkflow
 
     public function verifyOwnership(int $id,int $adminId,bool $verified,string $reason):void
     {
-        if(!$verified&&trim($reason)==='')throw new RuntimeException('A reason is required when verification fails.');
-        $this->db->beginTransaction();try{$q=$this->db->prepare('SELECT ownership_status FROM customer_bank_accounts WHERE id=:id FOR UPDATE');$q->execute(['id'=>$id]);if($q->fetchColumn()===false)throw new RuntimeException('Bank account not found.');
-            $this->db->prepare("UPDATE customer_bank_accounts SET ownership_status=:status,verified_at=IF(:verified=1,UTC_TIMESTAMP(6),NULL),whitelist_status=IF(:verified=1,'pending','blocked'),blocked_reason=:reason,updated_at=UTC_TIMESTAMP(6) WHERE id=:id")->execute(['status'=>$verified?'verified':'failed','verified'=>$verified?1:0,'reason'=>$reason?:null,'id'=>$id]);
+        if(trim($reason)===''||strlen($reason)>1000)throw new RuntimeException('A verification evidence reference or failure reason is required.');
+        $this->db->beginTransaction();try{$q=$this->db->prepare('SELECT ownership_status,whitelist_status FROM customer_bank_accounts WHERE id=:id FOR UPDATE');$q->execute(['id'=>$id]);if($q->fetchColumn()===false)throw new RuntimeException('Bank account not found.');
+            $this->db->prepare("UPDATE customer_bank_accounts SET ownership_status=:status,verified_at=IF(:verified_at=1,UTC_TIMESTAMP(6),NULL),whitelist_status=IF(:verified_whitelist=1,'pending','blocked'),verification_reference=:reference,blocked_reason=IF(:verified_reason=1,NULL,:reason),updated_at=UTC_TIMESTAMP(6) WHERE id=:id")->execute(['status'=>$verified?'verified':'failed','verified_at'=>$verified?1:0,'verified_whitelist'=>$verified?1:0,'verified_reason'=>$verified?1:0,'reference'=>$verified?substr($reason,0,160):null,'reason'=>$reason,'id'=>$id]);
             $this->event($id,'admin',$adminId,$verified?'ownership_verified':'ownership_failed',$reason);$this->db->commit();
         }catch(\Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}
     }
@@ -41,8 +41,8 @@ final class BankBeneficiaryWorkflow
     public function whitelist(int $id,int $adminId,string $action,string $reason=''):void
     {
         if(!in_array($action,['whitelist','block','revoke'],true)||($action!=='whitelist'&&trim($reason)===''))throw new RuntimeException('A valid action and reason are required.');
-        $this->db->beginTransaction();try{$q=$this->db->prepare('SELECT ownership_status,is_active FROM customer_bank_accounts WHERE id=:id FOR UPDATE');$q->execute(['id'=>$id]);$a=$q->fetch(PDO::FETCH_ASSOC);if(!$a)throw new RuntimeException('Bank account not found.');
-            if($action==='whitelist'&&($a['ownership_status']!=='verified'||!(int)$a['is_active']))throw new RuntimeException('Only active ownership-verified accounts can be whitelisted.');
+        $this->db->beginTransaction();try{$q=$this->db->prepare('SELECT ownership_status,whitelist_status,is_active FROM customer_bank_accounts WHERE id=:id FOR UPDATE');$q->execute(['id'=>$id]);$a=$q->fetch(PDO::FETCH_ASSOC);if(!$a)throw new RuntimeException('Bank account not found.');
+            if($action==='whitelist'&&($a['ownership_status']!=='verified'||!(int)$a['is_active']||$a['whitelist_status']==='revoked'))throw new RuntimeException('Only active, verified and non-revoked accounts can be whitelisted.');
             $status=['whitelist'=>'whitelisted','block'=>'blocked','revoke'=>'revoked'][$action];
             $this->db->prepare('UPDATE customer_bank_accounts SET whitelist_status=:status,whitelisted_at=IF(:action="whitelist",UTC_TIMESTAMP(6),NULL),whitelisted_by=:admin,blocked_reason=:reason,updated_at=UTC_TIMESTAMP(6) WHERE id=:id')->execute(['status'=>$status,'action'=>$action,'admin'=>$adminId,'reason'=>$reason?:null,'id'=>$id]);
             $this->event($id,'admin',$adminId,$action==='whitelist'?'whitelisted':($action==='block'?'blocked':'revoked'),$reason);$this->db->commit();
