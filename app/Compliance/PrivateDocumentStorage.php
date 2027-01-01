@@ -7,8 +7,9 @@ use RuntimeException;
 final class PrivateDocumentStorage
 {
     private string $root;
-    public function __construct(?string $root = null, private int $maxBytes = 10485760)
+    public function __construct(?string $root = null, private ?int $maxBytes = null)
     {
+        $this->maxBytes = $this->maxBytes ?? max(1024, (int)(getenv('KYC_MAX_DOCUMENT_BYTES') ?: 10485760));
         $configured = $root ?? (getenv('KYC_STORAGE_PATH') ?: dirname(__DIR__, 2) . '/var/private/kyc');
         $this->root = rtrim($configured, DIRECTORY_SEPARATOR);
         if ($this->root === '' || str_starts_with($this->root, dirname(__DIR__, 2) . '/public')) {
