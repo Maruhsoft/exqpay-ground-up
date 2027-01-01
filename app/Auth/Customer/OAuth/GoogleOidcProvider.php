@@ -56,7 +56,7 @@ final class GoogleOidcProvider implements OAuthProvider
 
     public function verifyCallback(string $code, string $state, string $codeVerifier, string $expectedNonceHash, string $redirectUri): array
     {
-        if ($code === '' || strlen($code) > 4096 || $state === '' || $codeVerifier === '' || $expectedNonce === '') {
+        if ($code === '' || strlen($code) > 4096 || $state === '' || $codeVerifier === '' || strlen($expectedNonceHash) !== 32) {
             throw new RuntimeException('Invalid Google OAuth callback.');
         }
         $this->assertRedirectUri($redirectUri);
