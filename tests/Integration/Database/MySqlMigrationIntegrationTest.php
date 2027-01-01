@@ -45,14 +45,17 @@ final class MySqlMigrationIntegrationTest extends TestCase
             '0004_customer_oauth_account_linking.sql',
             '0005_customer_kyc_lifecycle.sql',
             '0006_customer_bank_whitelist.sql',
+            '0007_kyc_bank_withdrawal_workflows.sql',
+            '0008_withdrawal_idempotency.sql',
+            '0009_kyc_customer_audit_actors.sql',
         ], $firstRun);
 
         $rows = self::$db->query('SELECT migration, checksum FROM schema_migrations ORDER BY migration')->fetchAll(PDO::FETCH_ASSOC);
-        self::assertCount(6, $rows);
+        self::assertCount(9, $rows);
         self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $rows[0]['checksum']);
         self::assertSame([], $runner->migrate());
 
-        foreach (['customers', 'admins', 'customer_sessions', 'admin_sessions', 'mfa_methods', 'mfa_recovery_codes', 'auth_challenges', 'security_events', 'customer_oauth_identities', 'customer_oauth_states', 'customer_kyc_submissions', 'customer_kyc_documents', 'customer_kyc_review_events', 'customer_bank_accounts', 'customer_bank_account_events', 'customer_withdrawal_destinations'] as $table) {
+        foreach (['customers', 'admins', 'customer_sessions', 'admin_sessions', 'mfa_methods', 'mfa_recovery_codes', 'auth_challenges', 'security_events', 'customer_oauth_identities', 'customer_oauth_states', 'customer_kyc_submissions', 'customer_kyc_documents', 'customer_kyc_review_events', 'customer_bank_accounts', 'customer_bank_account_events', 'customer_withdrawal_destinations', 'financial_accounts', 'ledger_transactions', 'ledger_entries', 'withdrawal_requests', 'withdrawal_events'] as $table) {
             $statement = self::$db->prepare('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name=:table');
             $statement->execute(['table' => $table]);
             self::assertSame(1, (int) $statement->fetchColumn(), "Expected table {$table} to exist.");
