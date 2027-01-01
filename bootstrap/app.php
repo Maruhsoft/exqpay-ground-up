@@ -76,6 +76,7 @@ foreach (['customer', 'admin'] as $type) {
     $router->add('GET', "/api/v1/auth/{$type}/csrf", static fn (Request $request): Response => $controller()->csrf($request, $type));
     $router->add('POST', "/api/v1/auth/{$type}/login", static fn (Request $request): Response => $controller()->login($request, $type));
     $router->add('POST', "/api/v1/auth/{$type}/mfa/verify", static fn (Request $request): Response => $controller()->verifyMfa($request, $type));
+    $router->add('POST', "/api/v1/auth/{$type}/mfa/step-up", static fn (Request $request): Response => $controller()->stepUp($request, $type));
     $router->add('POST', "/api/v1/auth/{$type}/logout", static fn (Request $request): Response => $controller()->logout($request, $type));
     $router->add('POST', "/api/v1/auth/{$type}/mfa/enroll", static fn (Request $request): Response => $controller()->beginMfaEnrollment($request, $type));
     $router->add('POST', "/api/v1/auth/{$type}/mfa/confirm", static fn (Request $request): Response => $controller()->confirmMfaEnrollment($request, $type));
