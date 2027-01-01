@@ -3,17 +3,18 @@ declare(strict_types=1);
 
 namespace Exqpay\Auth\Customer\OAuth;
 
+use Exqpay\Security\Mfa\SecretCipher;
 use PDO;
 use RuntimeException;
 
 final class PdoOAuthStateStore implements OAuthStateStore
 {
-    public function __construct(private PDO $db) {}
+    public function __construct(private PDO $db, private SecretCipher $cipher) {}
 
     public function create(string $provider, string $state, string $nonce, string $codeVerifier, string $redirectUri, int $ttlSeconds = 600): void
     {
-        if ($ttlSeconds < 60 || $ttlSeconds > 900) {
-            throw new RuntimeException('Invalid OAuth state lifetime.');
+        if ($ttlSeconds < 60 || $ttlSeconds > 900 || strlen($codeVerifier) < 43 || strlen($codeVerifier) > 128) {
+            throw new RuntimeException('Invalid OAuth state lifetime or PKCE verifier.');
         }
         $query = $this->db->prepare(
             'INSERT INTO customer_oauth_states (provider, state_hash, nonce_hash, code_verifier_ciphertext, redirect_uri, expires_at, created_at)
@@ -22,7 +23,7 @@ final class PdoOAuthStateStore implements OAuthStateStore
         $query->bindValue(':provider', $provider);
         $query->bindValue(':state', hash('sha256', $state, true), PDO::PARAM_LOB);
         $query->bindValue(':nonce', hash('sha256', $nonce, true), PDO::PARAM_LOB);
-        $query->bindValue(':verifier', $codeVerifier);
+        $query->bindValue(':verifier', $this->cipher->encrypt($codeVerifier), PDO::PARAM_LOB);
         $query->bindValue(':redirect', $redirectUri);
         $query->bindValue(':ttl', $ttlSeconds, PDO::PARAM_INT);
         $query->execute();
@@ -53,7 +54,7 @@ final class PdoOAuthStateStore implements OAuthStateStore
             $this->db->commit();
             return [
                 'nonce_hash' => $row['nonce_hash'],
-                'code_verifier' => $row['code_verifier_ciphertext'],
+                'code_verifier' => $this->cipher->decrypt((string) $row['code_verifier_ciphertext']),
                 'redirect_uri' => $row['redirect_uri'],
             ];
         } catch (\Throwable $error) {
