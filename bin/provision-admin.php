@@ -6,7 +6,7 @@ use Exqpay\Security\Mfa\MfaCipherFactory;
 use Exqpay\Security\Mfa\RecoveryCodes;
 use Exqpay\Security\Mfa\Totp;
 
-require dirname(__DIR__) . '/vendor/autoload.php';
+require dirname(__DIR__) . '/vendor/autoload.php';\nEnvironment::load(dirname(__DIR__) . '/.env');
 
 if (PHP_SAPI !== 'cli') {
     fwrite(STDERR, "This command can only run from the CLI.\n");
