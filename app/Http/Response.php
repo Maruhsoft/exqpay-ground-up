@@ -82,7 +82,7 @@ final class Response
         ], '');
     }
 
-    public static function providerRedirect(string $location): self
+    public static function providerRedirect(string $location, array $headers = []): self
     {
         $parts = parse_url($location);
         if (!is_array($parts) || ($parts['scheme'] ?? '') !== 'https'
@@ -92,7 +92,7 @@ final class Response
             || preg_match('/[\\r\\n\\x00-\\x1F]/', $location)) {
             throw new \InvalidArgumentException('Invalid Google authorization redirect.');
         }
-        return new self(302, [
+        return new self(302, $headers + [
             'Location' => $location,
             'Cache-Control' => 'no-store',
             'Referrer-Policy' => 'no-referrer',
