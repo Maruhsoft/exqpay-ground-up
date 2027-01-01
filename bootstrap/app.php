@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Exqpay\Http\Request;
+use Exqpay\Http\RequestTooLargeException;
 use Exqpay\Http\Response;
 use Exqpay\Http\Router;
 
@@ -21,7 +22,14 @@ $router->get('/api/v1/health', static function (Request $request): Response {
 return static function (Request $request) use ($router): Response {
     try {
         return $router->dispatch($request);
-    } catch (Throwable) {
+    } catch (Throwable $exception) {
+        error_log(sprintf(
+            '[exqpay-v2] request_id=%s exception=%s message=%s',
+            $request->requestId,
+            $exception::class,
+            $exception->getMessage()
+        ));
+
         return Response::failure(
             'INTERNAL_ERROR',
             'The request could not be completed.',
