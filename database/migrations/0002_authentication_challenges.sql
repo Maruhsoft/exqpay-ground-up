@@ -4,6 +4,7 @@ CREATE TABLE auth_challenges (
  principal_type ENUM('customer','admin') NOT NULL,
  principal_id BIGINT UNSIGNED NOT NULL,
  challenge_hash BINARY(32) NOT NULL UNIQUE,
+ attempt_count TINYINT UNSIGNED NOT NULL DEFAULT 0,
  expires_at DATETIME(6) NOT NULL,
  consumed_at DATETIME(6) NULL,
  created_at DATETIME(6) NOT NULL,
