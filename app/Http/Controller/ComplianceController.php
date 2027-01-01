@@ -45,7 +45,7 @@ final class ComplianceController
     }
     public function adminKycDocuments(Request $r):Response
     {
-        $p=$this->admin($r,'kyc.read',true);if(!$p)return $this->denied($r);
+        $p=$this->admin($r,'kyc.read');if(!$p)return $this->denied($r);
         return Response::success(['items'=>$this->kyc->documentMetadata((int)($r->query['submission_id']??0))],200,$r->requestId);
     }
     public function adminKycDocument(Request $r):Response
