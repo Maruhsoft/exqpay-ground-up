@@ -4,7 +4,7 @@ A ground-up rebuild of Exqpay: a customer-facing crypto and gift-card trading pl
 
 ## Project status
 
-**Phase 0 — product and system specification.** Application code must not begin until the feature maps, user journeys, API contract, database model, security model, and customer–admin wiring matrix are reviewed as a coherent baseline.
+**Foundation and authentication implementation in progress.** The architecture and journey specifications remain the baseline; implemented modules are documented and tested incrementally before being enabled in production.
 
 ## Product model
 
