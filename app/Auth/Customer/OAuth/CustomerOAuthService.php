@@ -22,12 +22,12 @@ final class CustomerOAuthService
         if ($sessionLifetimeSeconds < 300) throw new \InvalidArgumentException('Invalid session lifetime.');
     }
 
-    public function begin(string $providerKey, string $redirectUri): string
+    public function begin(string $providerKey, string $redirectUri): array
     {
         $provider = $this->providers->get($providerKey);
         $context = $provider->begin($redirectUri);
         $this->states->create($providerKey, $context['state'], $context['nonce'], $context['code_verifier'], $redirectUri);
-        return $context['authorization_url'];
+        return ['authorization_url' => $context['authorization_url'], 'state' => $context['state']];
     }
 
     /** @return array{token:string,expires_at:DateTimeImmutable,customer_id:int} */
