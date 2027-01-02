@@ -27,6 +27,7 @@ use Exqpay\Security\Mfa\MfaService;
 use Exqpay\Security\Permission;
 use Exqpay\Security\PdoPermissionRepository;
 use Exqpay\Security\SessionStore;
+use Exqpay\Security\SecurityEventLogger;
 use Exqpay\Security\StepUpGuard;
 require dirname(__DIR__) . '/vendor/autoload.php';
 Environment::load(dirname(__DIR__) . '/.env');
@@ -46,7 +47,7 @@ $customerOAuth=static function()use(&$customerOAuthController):CustomerOAuthCont
 $compliance=static function()use(&$complianceController):ComplianceController{
  if($complianceController instanceof ComplianceController)return $complianceController;
  $db=Connection::fromEnvironment();$cipher=MfaCipherFactory::fromEnvironment();$sessions=new SessionStore($db,max(60,(int)(getenv('SESSION_IDLE_TIMEOUT')?:1800)));$storage=new PrivateDocumentStorage();
- $complianceController=new ComplianceController($sessions,new StepUpGuard($db,300),new Permission(new PdoPermissionRepository($db)),new KycWorkflow($db,$storage,DataCipherFactory::fromEnvironment('KYC_DOCUMENT_NUMBER_KEY')),$storage,new BankBeneficiaryWorkflow($db,DataCipherFactory::fromEnvironment('BANK_ACCOUNT_ENCRYPTION_KEY')),new WithdrawalService($db,KycEligibility::fromEnvironment($db),new BankAccountWhitelist($db)));return $complianceController;
+ $complianceController=new ComplianceController($sessions,new StepUpGuard($db,300),new Permission(new PdoPermissionRepository($db)),new KycWorkflow($db,$storage,DataCipherFactory::fromEnvironment('KYC_DOCUMENT_NUMBER_KEY')),$storage,new BankBeneficiaryWorkflow($db,DataCipherFactory::fromEnvironment('BANK_ACCOUNT_ENCRYPTION_KEY')),new WithdrawalService($db,KycEligibility::fromEnvironment($db),new BankAccountWhitelist($db)),new SecurityEventLogger($db));return $complianceController;
 };
 $router->get('/api/v1/auth/customer/google/start',static fn(Request $r):Response=>$customerOAuth()->start($r));
 $router->get('/api/v1/auth/customer/google/callback',static fn(Request $r):Response=>$customerOAuth()->callback($r));
