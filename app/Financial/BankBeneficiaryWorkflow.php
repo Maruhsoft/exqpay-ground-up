@@ -15,13 +15,19 @@ final class BankBeneficiaryWorkflow
         $bank=trim((string)($d['bank_name']??''));$code=trim((string)($d['bank_code']??''));$account=preg_replace('/\s+/','',(string)($d['account_number']??''));$name=trim((string)($d['account_name']??''));
         if(!preg_match('/^[A-Z]{2}$/D',$country)||!preg_match('/^[A-Z]{3}$/D',$currency)||$bank===''||strlen($bank)>160||$code===''||strlen($code)>40||!is_string($account)||!preg_match('/^[0-9]{8,20}$/D',$account)||$name===''||strlen($name)>160)throw new RuntimeException('Check the bank account details.');
         $fingerprint=hash_hmac('sha256',$country.'|'.$currency.'|'.$account,(string)getenv('BANK_ACCOUNT_FINGERPRINT_KEY'),true);
+        $verified=null;
+        if($this->provider!==null)$verified=$this->provider->verify($country,$currency,$code,$account);
+        $ownership=$verified===null?'pending':'verified';
+        $method=$verified===null?'manual_review':'provider_lookup';
+        $storedName=$verified['account_name']??$name;
+        $verificationReference=$verified['reference']??null;
         if(strlen((string)getenv('BANK_ACCOUNT_FINGERPRINT_KEY'))<32)throw new RuntimeException('BANK_ACCOUNT_FINGERPRINT_KEY must contain at least 32 random characters.');
         $this->db->beginTransaction();
         try{
-            $s=$this->db->prepare("INSERT INTO customer_bank_accounts(customer_id,public_id,country_code,currency_code,bank_code,bank_name,account_number_ciphertext,account_number_fingerprint,account_number_last4,account_name,ownership_status,whitelist_status,verification_method,created_at,updated_at) VALUES(:customer,:public,:country,:currency,:code,:bank,:cipher,:fingerprint,:last4,:name,'pending','pending','manual_review',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
-            $s->execute(['customer'=>$customerId,'public'=>$this->ulid(),'country'=>$country,'currency'=>$currency,'code'=>$code,'bank'=>$bank,'cipher'=>$this->cipher->encrypt($account),'fingerprint'=>$fingerprint,'last4'=>substr($account,-4),'name'=>$name]);
+            $s=$this->db->prepare("INSERT INTO customer_bank_accounts(customer_id,public_id,country_code,currency_code,bank_code,bank_name,account_number_ciphertext,account_number_fingerprint,account_number_last4,account_name,ownership_status,whitelist_status,verification_method,verification_reference,verified_at,created_at,updated_at) VALUES(:customer,:public,:country,:currency,:code,:bank,:cipher,:fingerprint,:last4,:name,:ownership,'pending',:method,:reference,IF(:verified=1,UTC_TIMESTAMP(6),NULL),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
+            $s->execute(['customer'=>$customerId,'public'=>$this->ulid(),'country'=>$country,'currency'=>$currency,'code'=>$code,'bank'=>$bank,'cipher'=>$this->cipher->encrypt($account),'fingerprint'=>$fingerprint,'last4'=>substr($account,-4),'name'=>$storedName,'ownership'=>$ownership,'method'=>$method,'reference'=>$verificationReference,'verified'=>$verified===null?0:1]);
             $id=(int)$this->db->lastInsertId();
-            $this->event($id,'customer',$customerId,'created','Awaiting ownership verification.');
+            $this->event($id,'customer',$customerId,'created',$verified===null?'Awaiting manual ownership verification.':'Bank provider confirmed the account name; administrator whitelist approval is still required.');
             $this->db->commit();return $id;
         }catch(\Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}
     }
