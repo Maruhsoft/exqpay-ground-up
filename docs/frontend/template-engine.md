@@ -4,14 +4,14 @@
 
 The public landing page, customer portal, administrator portal, authentication pages and compliance pages are thin HTML mount points. Each declares one `data-exq-view` value and loads only `/assets/js/exq-ui.js`.
 
-The central engine owns:
+The central engine exposes a declarative component composer (stack, grid, card, text, link, badge, field, button and divider) plus shared field, card, row, notice, badge and icon primitives. Page trees describe content and ordering; the engine applies the common visual system. The central engine owns:
 - Design tokens: colour, typography, spacing, radii, content width, navigation rail and control dimensions.
 - Global shell: top bar, navigation, responsive sidebar, content area and page header.
 - Layout primitives: grid, stack, card, row, field, action group, notice, badge and empty state.
 - Responsive breakpoints and interaction states.
 - Page composition and feature behaviour for public, customer and administrator surfaces.
 
-No page should add its own CSS, inline style rules, layout dimensions or duplicate component styling. Components receive semantic content and options; the engine decides their placement, sizing, spacing, appearance, focus states and responsive behaviour.
+No page should add its own CSS, inline style rules, layout dimensions or duplicate component styling. Components receive semantic content and options; the engine decides their placement, sizing, spacing, appearance, focus states and responsive behaviour. A central SVG icon registry keeps navigation and toolbar symbols consistent.
 
 ## View registry
 
