@@ -27,7 +27,8 @@ final class ComplianceController
         private PrivateDocumentStorage $documents,
         private BankBeneficiaryWorkflow $banks,
         private WithdrawalService $withdrawals,
-        private ?SecurityEventLogger $securityEvents = null
+        private ?SecurityEventLogger $securityEvents = null,
+        private ?\Exqpay\Financial\TreasuryReconciliationService $treasury = null
     ) {}
 
     public function adminTreasurySummary(Request $r):Response{$p=$this->admin($r,'treasury.reconcile',true);if(!$p)return $this->denied($r);if(!$this->treasury)return $this->error($r,'TREASURY_UNAVAILABLE','Treasury reconciliation is unavailable.',503);return Response::success(['items'=>$this->treasury->summary()],200,$r->requestId);}
