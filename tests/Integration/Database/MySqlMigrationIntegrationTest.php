@@ -132,6 +132,47 @@ final class MySqlMigrationIntegrationTest extends TestCase
     }
 
 
+
+    public function testRevokedBankBeneficiaryCannotBeRestored(): void
+    {
+        $runner = new MigrationRunner(self::$db, dirname(__DIR__, 3) . '/database/migrations');
+        $runner->migrate();
+        $customerId = $this->createCustomer();
+        $admin = self::$db->prepare("INSERT INTO admins(public_id,username,email,password_hash,status,mfa_required,created_at,updated_at) VALUES(:public,:username,:email,'test-hash','active',1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
+        $suffix = bin2hex(random_bytes(5));
+        $admin->execute(['public'=>strtoupper(substr(bin2hex(random_bytes(16)),0,26)),'username'=>'beneficiary-'.$suffix,'email'=>'beneficiary-'.$suffix.'@example.test']);
+        $adminId = (int) self::$db->lastInsertId();
+        $oldKey = getenv('BANK_ACCOUNT_FINGERPRINT_KEY');
+        putenv('BANK_ACCOUNT_FINGERPRINT_KEY='.bin2hex(random_bytes(32)));
+        $bankId = 0;
+        try {
+            $workflow = new \Exqpay\Financial\BankBeneficiaryWorkflow(self::$db,new SecretCipher(random_bytes(SODIUM_CRYPTO_SECRETBOX_KEYBYTES)));
+            $bankId = $workflow->add($customerId,[
+                'country_code'=>'NG','currency_code'=>'NGN','bank_name'=>'Test Bank','bank_code'=>'001',
+                'account_number'=>'0123456789','account_name'=>'Test Customer',
+            ]);
+            $workflow->verifyOwnership($bankId,$adminId,true,'Independent account ownership check');
+            $workflow->whitelist($bankId,$adminId,'whitelist','Approved after independent ownership check');
+            $workflow->whitelist($bankId,$adminId,'revoke','Beneficiary access permanently revoked');
+            try {
+                $workflow->verifyOwnership($bankId,$adminId,true,'Attempt to restore revoked beneficiary');
+                self::fail('A revoked beneficiary must not be restored.');
+            } catch (\RuntimeException $e) {
+                self::assertStringContainsString('revoked',$e->getMessage());
+            }
+            self::assertSame('revoked',(string)self::$db->query('SELECT whitelist_status FROM customer_bank_accounts WHERE id='.(int)$bankId)->fetchColumn());
+        } finally {
+            if ($oldKey === false) putenv('BANK_ACCOUNT_FINGERPRINT_KEY');
+            else putenv('BANK_ACCOUNT_FINGERPRINT_KEY='.$oldKey);
+            if ($bankId > 0) {
+                self::$db->prepare('DELETE FROM customer_bank_account_events WHERE bank_account_id=:id')->execute(['id'=>$bankId]);
+                self::$db->prepare('DELETE FROM customer_bank_accounts WHERE id=:id')->execute(['id'=>$bankId]);
+            }
+            $this->deleteCustomer($customerId);
+            self::$db->prepare('DELETE FROM admins WHERE id=:id')->execute(['id'=>$adminId]);
+        }
+    }
+
     public function testWithdrawalReservationRejectionSettlementAndIdempotencyAreAtomic(): void
     {
         $runner = new MigrationRunner(self::$db, dirname(__DIR__, 3) . '/database/migrations');
