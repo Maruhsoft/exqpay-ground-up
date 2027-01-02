@@ -323,6 +323,9 @@ final class MySqlMigrationIntegrationTest extends TestCase
         $customerId = $this->createCustomer();
         $source = 'settlement-' . bin2hex(random_bytes(8));
         $key = 'funding-' . bin2hex(random_bytes(12));
+        $payoutReference = 'payout-' . bin2hex(random_bytes(8));
+        $bankId = 0;
+        $withdrawalId = 0;
         $service = new \\Exqpay\\Financial\\FundingService(self::$db);
         try {
             $first = $service->creditConfirmed($customerId, 250000, 'NGN', $source, $key);
@@ -335,6 +338,14 @@ final class MySqlMigrationIntegrationTest extends TestCase
             $reconciliation = new \\Exqpay\\Financial\\TreasuryReconciliationService(self::$db);
             self::assertSame('matched', $reconciliation->reconcileLine($source, 250000, 'NGN', gmdate('Y-m-d'))['status']);
             self::assertSame('mismatch', $reconciliation->reconcileLine($source, 249999, 'NGN', gmdate('Y-m-d'))['status']);
+            $bank = self::$db->prepare("INSERT INTO customer_bank_accounts(customer_id,public_id,country_code,currency_code,bank_code,bank_name,account_number_ciphertext,account_number_fingerprint,account_number_last4,account_name,ownership_status,whitelist_status,verification_method,verified_at,whitelisted_at,created_at,updated_at) VALUES(:customer,:public,'NG','NGN','001','Test Bank',:cipher,:fingerprint,'6789','Test Customer','verified','whitelisted','manual_review',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
+            $bank->execute(['customer'=>$customerId,'public'=>strtoupper(substr(bin2hex(random_bytes(16)),0,26)),'cipher'=>random_bytes(48),'fingerprint'=>random_bytes(32)]);
+            $bankId=(int)self::$db->lastInsertId();
+            $accountQuery=self::$db->prepare("SELECT id FROM financial_accounts WHERE customer_id=:customer AND currency_code='NGN'");$accountQuery->execute(['customer'=>$customerId]);$accountId=(int)$accountQuery->fetchColumn();
+            $withdrawal=self::$db->prepare("INSERT INTO withdrawal_requests(public_reference,idempotency_key,customer_id,financial_account_id,bank_account_id,amount_minor,currency_code,status,payout_reference,created_at,updated_at) VALUES(:public,:key,:customer,:account,:bank,70000,'NGN','paid',:payout,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
+            $withdrawal->execute(['public'=>strtoupper(substr(bin2hex(random_bytes(16)),0,26)),'key'=>'payout-key-'.bin2hex(random_bytes(10)),'customer'=>$customerId,'account'=>$accountId,'bank'=>$bankId,'payout'=>$payoutReference]);
+            $withdrawalId=(int)self::$db->lastInsertId();
+            self::assertSame('matched', $reconciliation->reconcileLine($payoutReference, 70000, 'NGN', gmdate('Y-m-d'))['status']);
             $summary = $reconciliation->summary();
             self::assertNotEmpty($summary);
         } finally {
