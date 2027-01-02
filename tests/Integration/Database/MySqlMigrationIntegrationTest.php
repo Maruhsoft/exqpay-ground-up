@@ -326,7 +326,7 @@ final class MySqlMigrationIntegrationTest extends TestCase
         $payoutReference = 'payout-' . bin2hex(random_bytes(8));
         $bankId = 0;
         $withdrawalId = 0;
-        $service = new \\Exqpay\\Financial\\FundingService(self::$db);
+        $service = new \Exqpay\Financial\FundingService(self::$db);
         try {
             $first = $service->creditConfirmed($customerId, 250000, 'NGN', $source, $key);
             $second = $service->creditConfirmed($customerId, 250000, 'NGN', $source, $key);
@@ -335,7 +335,7 @@ final class MySqlMigrationIntegrationTest extends TestCase
             $balance = self::$db->prepare("SELECT balance_minor FROM financial_accounts WHERE customer_id=:customer AND currency_code='NGN'");
             $balance->execute(['customer'=>$customerId]);
             self::assertSame(250000, (int)$balance->fetchColumn());
-            $reconciliation = new \\Exqpay\\Financial\\TreasuryReconciliationService(self::$db);
+            $reconciliation = new \Exqpay\Financial\TreasuryReconciliationService(self::$db);
             self::assertSame('matched', $reconciliation->reconcileLine($source, 250000, 'NGN', gmdate('Y-m-d'))['status']);
             self::assertSame('mismatch', $reconciliation->reconcileLine($source, 249999, 'NGN', gmdate('Y-m-d'))['status']);
             $bank = self::$db->prepare("INSERT INTO customer_bank_accounts(customer_id,public_id,country_code,currency_code,bank_code,bank_name,account_number_ciphertext,account_number_fingerprint,account_number_last4,account_name,ownership_status,whitelist_status,verification_method,verified_at,whitelisted_at,created_at,updated_at) VALUES(:customer,:public,'NG','NGN','001','Test Bank',:cipher,:fingerprint,'6789','Test Customer','verified','whitelisted','manual_review',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
@@ -368,14 +368,14 @@ final class MySqlMigrationIntegrationTest extends TestCase
         putenv('BANK_ACCOUNT_FINGERPRINT_KEY=' . bin2hex(random_bytes(32)));
         $bankId = 0;
         try {
-            $provider = new class implements \\Exqpay\\Financial\\BankVerificationProvider {
+            $provider = new class implements \Exqpay\Financial\BankVerificationProvider {
                 public function verify(string $countryCode,string $currencyCode,string $bankCode,string $accountNumber): array
                 {
-                    if($countryCode!=='NG'||$currencyCode!=='NGN'||$accountNumber!=='0123456789')throw new \\RuntimeException('Unexpected bank verification request.');
+                    if($countryCode!=='NG'||$currencyCode!=='NGN'||$accountNumber!=='0123456789')throw new \RuntimeException('Unexpected bank verification request.');
                     return ['account_name'=>'Verified Name','reference'=>'provider-ref-123'];
                 }
             };
-            $workflow = new \\Exqpay\\Financial\\BankBeneficiaryWorkflow(self::$db,new SecretCipher(random_bytes(SODIUM_CRYPTO_SECRETBOX_KEYBYTES)),$provider);
+            $workflow = new \Exqpay\Financial\BankBeneficiaryWorkflow(self::$db,new SecretCipher(random_bytes(SODIUM_CRYPTO_SECRETBOX_KEYBYTES)),$provider);
             $bankId = $workflow->add($customerId,['country_code'=>'NG','currency_code'=>'NGN','bank_name'=>'Test Bank','bank_code'=>'001','account_number'=>'0123456789','account_name'=>'Customer Supplied Name']);
             $row = self::$db->query('SELECT ownership_status,whitelist_status,verification_method,verification_reference,account_name FROM customer_bank_accounts WHERE id='.(int)$bankId)->fetch(PDO::FETCH_ASSOC);
             self::assertSame('verified',$row['ownership_status']);
@@ -409,8 +409,8 @@ final class MySqlMigrationIntegrationTest extends TestCase
         $document->execute(['submission'=>$submissionId,'key'=>$key,'hash'=>hash('sha256','private test document',true)]);
         $documentId=(int)self::$db->lastInsertId();
         try {
-            $storage = new \\Exqpay\\Compliance\\PrivateDocumentStorage($root);
-            $result = (new \\Exqpay\\Compliance\\KycDocumentLifecycle(self::$db,$storage))->purgeExpired(365,10);
+            $storage = new \Exqpay\Compliance\PrivateDocumentStorage($root);
+            $result = (new \Exqpay\Compliance\KycDocumentLifecycle(self::$db,$storage))->purgeExpired(365,10);
             self::assertSame(1,$result['deleted']);
             self::assertFileDoesNotExist($root . DIRECTORY_SEPARATOR . $key);
             $q=self::$db->prepare('SELECT deleted_at FROM customer_kyc_documents WHERE id=:id');$q->execute(['id'=>$documentId]);
