@@ -1,0 +1,87 @@
+const { test, expect } = require('@playwright/test');
+const ok = data => ({ success: true, data, meta: { request_id: 'browser-test' } });
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/v1/**', route => route.fulfill({
+    status: 401,
+    contentType: 'application/json',
+    body: JSON.stringify({ success: false, error: { code: 'UNAUTHENTICATED', message: 'Sign in required.' } })
+  }));
+});
+for (const [path, view] of [
+  ['/','public'],
+  ['/customer/','customer'],
+  ['/admin/','admin'],
+  ['/customer/compliance.html','customer-compliance'],
+  ['/admin/compliance.html','admin-compliance']
+]) {
+  test(`${view} experience mounts the shared template engine`, async ({ page }) => {
+    await page.goto(path);
+    await expect(page.locator(`main[data-exq-view="${view}"]`)).toBeAttached();
+    await expect(page.locator('style')).toHaveCount(1);
+    await expect(page.locator('body')).not.toContainText('undefined');
+  });
+}
+test('customer can submit a KYC application and sees the pending state', async ({ page }) => {
+  await page.unroute('**/api/v1/**');
+  await page.context().addCookies([{ name: 'exqpay_csrf_customer', value: 'browser-test-token', url: 'http://127.0.0.1:8080' }]);
+  let submitted = false;
+  await page.route('**/api/v1/customer/kyc', route => route.fulfill({ json: ok({ kyc_status: submitted ? 'pending' : 'not_started', kyc_level: 'none' }) }));
+  await page.route('**/api/v1/customer/kyc/submissions', route => route.request().method() === 'POST'
+    ? (submitted = true, route.fulfill({ status: 201, json: ok({ submission_id: 91, status: 'pending' }) }))
+    : route.fulfill({ json: ok({ items: submitted ? [{ id: 91, submission_number: 1, legal_name: 'Browser Test Customer', document_type: 'national_id', status: 'pending', submitted_at: '2027-01-02' }] : [] }) }));
+  await page.route('**/api/v1/customer/bank-accounts', route => route.fulfill({ json: ok({ items: [] }) }));
+  await page.route('**/api/v1/customer/withdrawals', route => route.fulfill({ json: ok({ items: [] }) }));
+  await page.goto('/customer/compliance.html');
+  await page.locator('#kyc-form [name="legal_name"]').fill('Browser Test Customer');
+  await page.locator('#kyc-form [name="date_of_birth"]').fill('1990-01-01');
+  await page.locator('#kyc-form [name="country_code"]').fill('NG');
+  await page.locator('#kyc-form [name="document_number"]').fill('TEST-123456');
+  await page.locator('#kyc-form [name="residential_address"]').fill('12 Browser Test Road, Abuja');
+  await page.locator('#kyc-form [name="identity_front"]').setInputFiles({ name: 'identity.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 browser test') });
+  await page.getByRole('button', { name: 'Submit for verification' }).click();
+  await expect(page.locator('#kyc-message')).toContainText('awaiting review');
+  await expect(page.locator('#kyc-status')).toContainText('pending');
+  await expect(page.locator('#kyc-history')).toContainText('Browser Test Customer');
+});
+test('customer bank registration shows provider verification but awaits whitelist approval', async ({ page }) => {
+  await page.unroute('**/api/v1/**');
+  await page.context().addCookies([{ name: 'exqpay_csrf_customer', value: 'browser-test-token', url: 'http://127.0.0.1:8080' }]);
+  let added = false;
+  await page.route('**/api/v1/customer/kyc', route => route.fulfill({ json: ok({ kyc_status: 'approved', kyc_level: 'standard' }) }));
+  await page.route('**/api/v1/customer/kyc/submissions', route => route.fulfill({ json: ok({ items: [] }) }));
+  await page.route('**/api/v1/customer/withdrawals', route => route.fulfill({ json: ok({ items: [] }) }));
+  await page.route('**/api/v1/customer/bank-accounts', route => route.request().method() === 'POST'
+    ? (added = true, route.fulfill({ status: 201, json: ok({ bank_account_id: 44, ownership_status: 'verified', whitelist_status: 'pending', verification_method: 'provider_lookup' }) }))
+    : route.fulfill({ json: ok({ items: added ? [{ id: 44, bank_name: 'Test Bank', account_name: 'Verified Account', account_number_last4: '6789', currency_code: 'NGN', ownership_status: 'verified', whitelist_status: 'pending', verification_method: 'provider_lookup', verification_reference: 'provider-ref-44' }] : [] }) }));
+  await page.goto('/customer/compliance.html');
+  await page.locator('#bank-form [name="bank_name"]').fill('Test Bank');
+  await page.locator('#bank-form [name="bank_code"]').fill('001');
+  await page.locator('#bank-form [name="account_number"]').fill('0123456789');
+  await page.locator('#bank-form [name="account_name"]').fill('Customer Supplied Name');
+  await page.getByRole('button', { name: 'Add bank account' }).click();
+  await expect(page.locator('#bank-message')).toContainText('Awaiting administrator whitelist approval');
+  await expect(page.locator('#bank-list')).toContainText('Verified Account');
+  await expect(page.locator('#bank-list')).toContainText('verified / pending');
+});
+test('admin compliance queues render KYC, bank, withdrawal and treasury sections', async ({ page }) => {
+  await page.unroute('**/api/v1/**');
+  await page.route('**/api/v1/admin/kyc/submissions**', route => route.fulfill({ json: ok({ items: [{ id: 7, legal_name: 'KYC Test Person', country_code: 'NG', document_type: 'national_id', email: 'kyc@example.test', date_of_birth: '1990-01-01', submission_number: 1, status: 'pending' }] }) }));
+  await page.route('**/api/v1/admin/kyc/documents**', route => route.fulfill({ json: ok({ items: [] }) }));
+  await page.route('**/api/v1/admin/bank-accounts**', route => route.fulfill({ json: ok({ items: [] }) }));
+  await page.route('**/api/v1/admin/withdrawals**', route => route.fulfill({ json: ok({ items: [] }) }));
+  await page.route('**/api/v1/admin/treasury/reconciliation', route => route.fulfill({ json: ok({ items: [{ reconciliation_status: 'matched', currency_code: 'NGN', line_count: 2, amount_minor: 500000 }] }) }));
+  await page.goto('/admin/compliance.html');
+  await expect(page.locator('#kyc-queue')).toContainText('KYC Test Person');
+  await expect(page.locator('#bank-queue')).toContainText('No bank beneficiaries');
+  await expect(page.locator('#withdrawal-queue')).toContainText('No withdrawals');
+  await expect(page.locator('#treasury-summary')).toContainText('matched');
+});
+test('customer and admin compliance views have no horizontal overflow on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const path of ['/customer/compliance.html','/admin/compliance.html']) {
+    await page.goto(path);
+    await expect(page.locator('main')).toBeVisible();
+    const width = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(width).toBeLessThanOrEqual(390);
+  }
+});
