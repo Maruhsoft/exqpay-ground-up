@@ -50,7 +50,6 @@ test('customer bank registration shows provider verification but awaits whitelis
   await page.route('**/api/v1/customer/kyc', route => route.fulfill({ json: ok({ kyc_status: 'approved', kyc_level: 'standard' }) }));
   await page.route('**/api/v1/customer/kyc/submissions', route => route.fulfill({ json: ok({ items: [] }) }));
   await page.route('**/api/v1/customer/withdrawals', route => route.fulfill({ json: ok({ items: [] }) }));
-  await page.route('**/api/v1/customer/bank-accounts', route => route.fulfill({ json: ok({ items: added ? [{ id: 44, bank_name: 'Test Bank', account_name: 'Verified Account', account_number_last4: '6789', currency_code: 'NGN', ownership_status: 'verified', whitelist_status: 'pending', verification_method: 'provider_lookup', verification_reference: 'provider-ref-44' }] : [] }) }));
   await page.route('**/api/v1/customer/bank-accounts', route => route.request().method() === 'POST'
     ? (added = true, route.fulfill({ status: 201, json: ok({ bank_account_id: 44, ownership_status: 'verified', whitelist_status: 'pending', verification_method: 'provider_lookup' }) }))
     : route.fulfill({ json: ok({ items: added ? [{ id: 44, bank_name: 'Test Bank', account_name: 'Verified Account', account_number_last4: '6789', currency_code: 'NGN', ownership_status: 'verified', whitelist_status: 'pending', verification_method: 'provider_lookup', verification_reference: 'provider-ref-44' }] : [] }) }));
