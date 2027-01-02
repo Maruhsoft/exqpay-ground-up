@@ -27,5 +27,11 @@ final class FundingService
             $id=(int)$this->db->lastInsertId();$this->db->commit();return ['funding_id'=>$id,'status'=>'posted','amount_minor'=>$amountMinor,'currency_code'=>$currency];
         }catch(\Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}
     }
+    public function customerAccounts(int $customerId):array
+    {
+        $q=$this->db->prepare('SELECT currency_code,balance_minor,reserved_minor,(balance_minor-reserved_minor) AS available_minor FROM financial_accounts WHERE customer_id=:customer ORDER BY currency_code');
+        $q->execute(['customer'=>$customerId]);
+        return $q->fetchAll(PDO::FETCH_ASSOC);
+    }
     private function ulid():string{$bytes=pack('J',(int)(microtime(true)*1000)).random_bytes(10);$alphabet='0123456789ABCDEFGHJKMNPQRSTVWXYZ';$bits='';foreach(str_split($bytes) as $b)$bits.=str_pad(decbin(ord($b)),8,'0',STR_PAD_LEFT);$out='';for($i=0;$i<26;$i++)$out.=$alphabet[bindec(str_pad(substr($bits,$i*5,5),5,'0'))];return substr($out,0,26);}
 }
