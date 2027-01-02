@@ -24,6 +24,6 @@ final class TreasuryReconciliationService
     }
     public function summary():array
     {
-        return $this->db->query("SELECT reconciliation_status,COUNT(*) line_count,COALESCE(SUM(amount_minor),0) amount_minor FROM treasury_statement_lines GROUP BY reconciliation_status,currency_code ORDER BY reconciliation_status,currency_code")->fetchAll(PDO::FETCH_ASSOC);
+        return $this->db->query("SELECT reconciliation_status,currency_code,COUNT(*) line_count,COALESCE(SUM(amount_minor),0) amount_minor FROM treasury_statement_lines GROUP BY reconciliation_status,currency_code ORDER BY reconciliation_status,currency_code")->fetchAll(PDO::FETCH_ASSOC);
     }
 }
