@@ -13,7 +13,7 @@ final class ClamAvTcpScanner implements DocumentScanner
         if(!is_resource($socket))throw new RuntimeException('Document malware scanning is unavailable. Please retry later.');
         stream_set_timeout($socket,(int)$this->timeout);
         try{
-            if(fwrite($socket,"zINSTREAM\0")!==9)throw new RuntimeException('The malware scanner connection failed.');
+            if(fwrite($socket,"zINSTREAM\0")!==10)throw new RuntimeException('The malware scanner connection failed.');
             $handle=fopen($path,'rb');if(!$handle)throw new RuntimeException('The uploaded document cannot be scanned.');
             try{while(!feof($handle)){$chunk=fread($handle,8192);if($chunk===false)throw new RuntimeException('The uploaded document could not be read for scanning.');if($chunk==='')continue;$length=strlen($chunk);if(fwrite($socket,pack('N',$length).$chunk)!==$length+4)throw new RuntimeException('The malware scanner connection was interrupted.');}}finally{fclose($handle);}
             fwrite($socket,pack('N',0));$response=stream_get_contents($socket);$meta=stream_get_meta_data($socket);
