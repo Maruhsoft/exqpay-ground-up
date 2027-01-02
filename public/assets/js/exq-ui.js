@@ -69,7 +69,7 @@ if(!q.items.length)br.append(el('div','empty','No bank beneficiaries.'));
 for(const x of q.items){
 const row=item(br,x.bank_name+' · '+x.account_name+' · •••• '+x.account_number_last4,x.email+' · KYC '+x.kyc_status+' · Identity '+(x.kyc_legal_name||'not submitted')+' · '+x.ownership_status+' / '+x.whitelist_status),actions=el('div','actions');
 const act=(label,fn,kind='secondary')=>{const a=btn(label,kind+' small');a.addEventListener('click',async()=>{a.disabled=true;try{await fn();say('admin-message','Saved.','success');await loadAdmin()}catch(e){say('admin-message',e.message,'error')}finally{a.disabled=false}});actions.append(a)};
-if(x.ownership_status!=='verified'){
+if(x.ownership_status!=='verified'&&x.whitelist_status!=='revoked'){
 act('Verify ownership',async()=>{const reason=await ask('Verify bank ownership','Independent evidence or verification reference',{multiline:true,max:1000});if(!reason)throw Error('Evidence reference required.');await secureAdmin('/api/v1/admin/bank-accounts/verify',{bank_account_id:x.id,verified:true,reason})},'');
 act('Fail verification',async()=>{const reason=await ask('Fail bank ownership verification','Reason for failed verification',{multiline:true,max:1000});if(!reason)throw Error('Reason required.');await secureAdmin('/api/v1/admin/bank-accounts/verify',{bank_account_id:x.id,verified:false,reason})},'danger');
 }
