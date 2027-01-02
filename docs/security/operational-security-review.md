@@ -30,5 +30,5 @@ This is a control and deployment checklist, not a claim of independent penetrati
 - The generic bank verification adapter is not connected to a named provider until a provider contract and credentials are supplied.
 - The funding webhook is an integration boundary, not a payment processor. It must only receive confirmed, cleared funding.
 - No automated bank payout is initiated. Exqpay treasury must execute the transfer through its approved bank channel before recording settlement.
-- The browser suite currently validates portal mounts and responsive layout with mocked unauthenticated API responses; it does not yet prove the full authenticated financial journey.
+- The browser suite covers shared portal mounts, KYC submission, bank registration, admin compliance queues, treasury summary rendering and mobile overflow using mocked API responses. It does not prove real-provider, authenticated production-like journeys or actual bank settlement.
 - CodeQL scans JavaScript/TypeScript and GitHub Actions workflows. PHP is covered by syntax and integration tests, not CodeQL in this workflow; a clean automated scan does not replace manual review or penetration testing.
