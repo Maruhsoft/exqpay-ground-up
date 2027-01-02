@@ -9,10 +9,10 @@ final class FundingService
     /** Called only after an authenticated funding rail confirms cleared funds. */
     public function creditConfirmed(int $customerId,int $amountMinor,string $currency,string $source,string $idempotencyKey):array
     {
-        if($customerId<1||$amountMinor<1||!preg_match('/^[A-Z]{3}$/D',$currency)||!preg_match('/^[A-Za-z0-9._:-]{8,160}$/D',$source)||!preg_match('/^[A-Za-z0-9._:-]{16,120}$/D',$idempotencyKey))throw new RuntimeException('Invalid funding confirmation.');
+        if($customerId<1||$amountMinor<1||!preg_match('/^[A-Z]{3}$/D',$currency)||!preg_match('/^[A-Za-z0-9._:-]{8,160}$/D',$source)||!preg_match('/^[A-Za-z0-9._:-]{16,110}$/D',$idempotencyKey))throw new RuntimeException('Invalid funding confirmation.');
         $this->db->beginTransaction();
         try{
-            $prior=$this->db->prepare('SELECT id,amount_minor,currency_code FROM financial_funding_events WHERE idempotency_key=:key FOR UPDATE');$prior->execute(['key'=>$idempotencyKey]);$old=$prior->fetch(PDO::FETCH_ASSOC);
+            $prior=$this->db->prepare('SELECT id,amount_minor,currency_code,source_reference FROM financial_funding_events WHERE idempotency_key=:key FOR UPDATE');$prior->execute(['key'=>$idempotencyKey]);$old=$prior->fetch(PDO::FETCH_ASSOC);
             if($old){if((int)$old['amount_minor']!==$amountMinor||$old['currency_code']!==$currency||$old['source_reference']!==$source)throw new RuntimeException('Funding idempotency key was reused with different details.');$this->db->commit();return ['funding_id'=>(int)$old['id'],'status'=>'already_posted'];}
             $this->db->prepare('INSERT INTO financial_accounts(customer_id,currency_code,balance_minor,reserved_minor,created_at,updated_at) VALUES(:customer,:currency,0,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)')->execute(['customer'=>$customerId,'currency'=>$currency]);
             $account=$this->db->prepare('SELECT id FROM financial_accounts WHERE customer_id=:customer AND currency_code=:currency FOR UPDATE');$account->execute(['customer'=>$customerId,'currency'=>$currency]);$accountId=(int)$account->fetchColumn();
