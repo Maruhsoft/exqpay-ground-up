@@ -13,6 +13,7 @@ use Exqpay\Security\Permission;
 use Exqpay\Security\Principal;
 use Exqpay\Security\SessionCookiePolicy;
 use Exqpay\Security\SessionStore;
+use Exqpay\Security\SecurityEventLogger;
 use Exqpay\Security\StepUpGuard;
 use RuntimeException;
 
@@ -25,7 +26,8 @@ final class ComplianceController
         private KycWorkflow $kyc,
         private PrivateDocumentStorage $documents,
         private BankBeneficiaryWorkflow $banks,
-        private WithdrawalService $withdrawals
+        private WithdrawalService $withdrawals,
+        private ?SecurityEventLogger $securityEvents = null
     ) {}
 
     public function customerKycStatus(Request $r):Response{$p=$this->customer($r);if(!$p)return $this->unauth($r);try{return Response::success($this->kyc->status($p->id),200,$r->requestId);}catch(RuntimeException $e){return $this->error($r,'NOT_FOUND',$this->safeMessage($e),404);}}
@@ -52,7 +54,7 @@ final class ComplianceController
     public function adminKycDocument(Request $r):Response
     {
         $p=$this->admin($r,'kyc.read',true);if(!$p)return $this->denied($r);$id=(int)($r->query['id']??0);
-        try{$q=$this->kyc->documents((int)($r->query['submission_id']??0));$doc=null;foreach($q as $item)if((int)$item['id']===$id)$doc=$item;if(!$doc)return $this->error($r,'NOT_FOUND','Document not found.',404);$bytes=$this->documents->read((string)$doc['storage_key']);return new Response(200,['Content-Type'=>$doc['detected_mime'],'Content-Length'=>(string)strlen($bytes),'Content-Disposition'=>'inline; filename="kyc-document"','Cache-Control'=>'no-store','X-Content-Type-Options'=>'nosniff','Content-Security-Policy'=>"default-src 'none'; sandbox"],$bytes);}catch(RuntimeException){return $this->error($r,'DOCUMENT_UNAVAILABLE','The document could not be retrieved.',404);}
+        try{$q=$this->kyc->documents((int)($r->query['submission_id']??0));$doc=null;foreach($q as $item)if((int)$item['id']===$id)$doc=$item;if(!$doc)return $this->error($r,'NOT_FOUND','Document not found.',404);$this->securityEvents?->record('kyc.document.viewed',$p,['submission_id'=>(int)($r->query['submission_id']??0),'document_id'=>$id],$r->requestId);$bytes=$this->documents->read((string)$doc['storage_key']);return new Response(200,['Content-Type'=>$doc['detected_mime'],'Content-Length'=>(string)strlen($bytes),'Content-Disposition'=>'inline; filename="kyc-document"','Cache-Control'=>'no-store','X-Content-Type-Options'=>'nosniff','Content-Security-Policy'=>"default-src 'none'; sandbox"],$bytes);}catch(RuntimeException){return $this->error($r,'DOCUMENT_UNAVAILABLE','The document could not be retrieved.',404);}
     }
     public function customerBankAccounts(Request $r):Response{$p=$this->customer($r);if(!$p)return $this->unauth($r);return Response::success(['items'=>$this->banks->customerAccounts($p->id)],200,$r->requestId);}
     public function customerBankAdd(Request $r):Response{$p=$this->customer($r);if(!$p)return $this->unauth($r);if(!$this->csrf($r,'customer'))return $this->csrfError($r);$b=$r->json()??[];try{$id=$this->banks->add($p->id,$b);return Response::success(['bank_account_id'=>$id,'ownership_status'=>'pending','whitelist_status'=>'pending'],201,$r->requestId);}catch(RuntimeException $e){return $this->error($r,'BANK_ACCOUNT_ADD_FAILED',$this->safeMessage($e),422);}}
