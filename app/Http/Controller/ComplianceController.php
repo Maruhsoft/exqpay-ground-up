@@ -30,7 +30,7 @@ final class ComplianceController
         private ?SecurityEventLogger $securityEvents = null
     ) {}
 
-    public function customerKycStatus(Request $r):Response{$p=$this->customer($r);if(!$p)return $this->unauth($r);try{return Response::success($this->kyc->status($p->id),200,$r->requestId);}catch(RuntimeException $e){return $this->error($r,'NOT_FOUND',$this->safeMessage($e),404);}}
+    public function adminTreasurySummary(Request $r):Response{$p=$this->admin($r,'treasury.reconcile',true);if(!$p)return $this->denied($r);if(!$this->treasury)return $this->error($r,'TREASURY_UNAVAILABLE','Treasury reconciliation is unavailable.',503);return Response::success(['items'=>$this->treasury->summary()],200,$r->requestId);}\n    public function customerKycStatus(Request $r):Response{$p=$this->customer($r);if(!$p)return $this->unauth($r);try{return Response::success($this->kyc->status($p->id),200,$r->requestId);}catch(RuntimeException $e){return $this->error($r,'NOT_FOUND',$this->safeMessage($e),404);}}
     public function customerKycHistory(Request $r):Response{$p=$this->customer($r);if(!$p)return $this->unauth($r);return Response::success(['items'=>$this->kyc->customerHistory($p->id)],200,$r->requestId);}
     public function customerKycSubmit(Request $r):Response
     {
