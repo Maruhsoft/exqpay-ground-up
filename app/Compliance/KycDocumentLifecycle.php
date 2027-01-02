@@ -25,7 +25,7 @@ final class KycDocumentLifecycle
             }else{$this->db->commit();return;}
             $this->db->prepare('INSERT INTO kyc_document_lifecycle_events(document_id,submission_id,event_type,reason,created_at) VALUES(:document,:submission,:event,:reason,UTC_TIMESTAMP(6))')->execute(['document'=>$documentId,'submission'=>$doc['submission_id'],'event'=>$event,'reason'=>$reason]);
             $this->db->commit();
-        }catch(\\Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}
+        }catch(\Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}
     }
 
     /** Deletes only documents whose submission is terminal and beyond the configured retention period. */
