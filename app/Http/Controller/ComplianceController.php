@@ -29,6 +29,7 @@ final class ComplianceController
     ) {}
 
     public function customerKycStatus(Request $r):Response{$p=$this->customer($r);if(!$p)return $this->unauth($r);try{return Response::success($this->kyc->status($p->id),200,$r->requestId);}catch(RuntimeException $e){return $this->error($r,'NOT_FOUND',$this->safeMessage($e),404);}}
+    public function customerKycHistory(Request $r):Response{$p=$this->customer($r);if(!$p)return $this->unauth($r);return Response::success(['items'=>$this->kyc->customerHistory($p->id)],200,$r->requestId);}
     public function customerKycSubmit(Request $r):Response
     {
         $p=$this->customer($r);if(!$p)return $this->unauth($r);if(!$this->csrf($r,'customer'))return $this->csrfError($r);
