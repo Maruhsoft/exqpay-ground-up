@@ -53,7 +53,6 @@ $compliance=static function()use(&$complianceController):ComplianceController{
  $db=Connection::fromEnvironment();$cipher=MfaCipherFactory::fromEnvironment();$sessions=new SessionStore($db,max(60,(int)(getenv('SESSION_IDLE_TIMEOUT')?:1800)));$storage=new PrivateDocumentStorage();
  $complianceController=new ComplianceController($sessions,new StepUpGuard($db,300),new Permission(new PdoPermissionRepository($db)),new KycWorkflow($db,$storage,DataCipherFactory::fromEnvironment('KYC_DOCUMENT_NUMBER_KEY')),$storage,new BankBeneficiaryWorkflow($db,DataCipherFactory::fromEnvironment('BANK_ACCOUNT_ENCRYPTION_KEY'),HttpBankVerificationProvider::fromEnvironment()),new WithdrawalService($db,KycEligibility::fromEnvironment($db),new BankAccountWhitelist($db)),new SecurityEventLogger($db),new TreasuryReconciliationService($db));return $complianceController;
 };
-$fundingWebhook=static function()use(&$fundingWebhookController):FundingWebhookController{\n if($fundingWebhookController instanceof FundingWebhookController)return $fundingWebhookController;\n $fundingWebhookController=new FundingWebhookController(new FundingService(Connection::fromEnvironment()));return $fundingWebhookController;\n};
 $fundingWebhook=static function()use(&$fundingWebhookController):FundingWebhookController{
  if($fundingWebhookController instanceof FundingWebhookController)return $fundingWebhookController;
  $fundingWebhookController=new FundingWebhookController(new FundingService(Connection::fromEnvironment()));return $fundingWebhookController;
