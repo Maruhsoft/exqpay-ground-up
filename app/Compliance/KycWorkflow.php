@@ -90,7 +90,7 @@ final class KycWorkflow
 
     public function documentMetadata(int $submissionId): array
     {
-        $q=$this->db->prepare('SELECT id,document_kind,original_filename,detected_mime,byte_size,uploaded_at FROM customer_kyc_documents WHERE submission_id=:id AND deleted_at IS NULL ORDER BY id');
+        $q=$this->db->prepare('SELECT id,document_kind,original_filename,detected_mime,byte_size,uploaded_at,legal_hold_at,legal_hold_reason FROM customer_kyc_documents WHERE submission_id=:id AND deleted_at IS NULL ORDER BY id');
         $q->execute(['id'=>$submissionId]);
         return $q->fetchAll(PDO::FETCH_ASSOC);
     }
