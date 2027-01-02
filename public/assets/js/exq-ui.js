@@ -29,6 +29,8 @@ case 'card':{const n=card(spec.title||'',spec.description||'');children.forEach(
 case 'text':return el(spec.element||'p',spec.variant||'sub',spec.text||'');
 case 'link':{const n=el('a','btn '+(spec.variant||''),spec.label||'Open');n.href=spec.href||'#';return n}
 case 'badge':return badge(spec.text||'');
+case 'field':return field(spec.label||'',spec.name||'',spec.inputType||'text',spec.options||{});
+case 'button':return btn(spec.label||'Continue',spec.variant||'');
 case 'divider':return el('div','divider');
 default:throw Error('Unknown Exqpay template component: '+spec.type)
 }}
