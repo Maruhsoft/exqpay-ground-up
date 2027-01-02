@@ -57,5 +57,5 @@ Apply migrations in order with the v2 migration runner. Migrations 0007–0011 a
 - The bank verification adapter is manual review only; there is no bank provider lookup or micro-deposit integration.
 - The withdrawal payout is recorded after an external/manual treasury transfer; this code does not send funds to a bank.
 - The ledger workflow expects a funded `financial_accounts` row. It does not create funds or import balances; account funding/crediting must be performed by the financial engine.
-- Upload validation checks content type/signatures but does not yet integrate an antivirus scanner. Production deployment should add malware scanning before enabling document review.
+- Administrator document reads are recorded in the security event log. Upload validation checks content type/signatures but does not yet integrate an antivirus scanner. Production deployment should add malware scanning and audited retention/deletion before enabling document review.
 - Currency minor-unit conversion must follow the configured currency exponent in the customer-facing withdrawal form; the current form uses two decimal places and must not be used for zero-decimal currencies without that adjustment.
