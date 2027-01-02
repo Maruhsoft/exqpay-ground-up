@@ -53,6 +53,7 @@ $router->get('/api/v1/auth/customer/google/callback',static fn(Request $r):Respo
 $router->add('POST','/api/v1/auth/customer/google/link/start',static fn(Request $r):Response=>$customerOAuth()->linkStart($r));
 $router->get('/api/v1/auth/customer/google/link/callback',static fn(Request $r):Response=>$customerOAuth()->linkCallback($r));
 $router->get('/api/v1/customer/kyc',static fn(Request $r):Response=>$compliance()->customerKycStatus($r));
+$router->get('/api/v1/customer/kyc/submissions',static fn(Request $r):Response=>$compliance()->customerKycHistory($r));
 $router->add('POST','/api/v1/customer/kyc/submissions',static fn(Request $r):Response=>$compliance()->customerKycSubmit($r));
 $router->get('/api/v1/admin/kyc/submissions',static fn(Request $r):Response=>$compliance()->adminKycQueue($r));
 $router->add('POST','/api/v1/admin/kyc/review',static fn(Request $r):Response=>$compliance()->adminKycReview($r));
