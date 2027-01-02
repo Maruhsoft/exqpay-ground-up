@@ -350,8 +350,10 @@ final class MySqlMigrationIntegrationTest extends TestCase
             $summary = $reconciliation->summary();
             self::assertNotEmpty($summary);
         } finally {
-            $db->prepare('DELETE FROM treasury_statement_lines WHERE source_reference LIKE :source')->execute(['source'=>$source.'%']);
-            $$db->prepare('DELETE FROM financial_funding_events WHERE customer_id=:id')->execute(['id'=>$customerId]);
+            $db->prepare('DELETE FROM treasury_statement_lines WHERE source_reference IN (:source,:payout)')->execute(['source'=>$source,'payout'=>$payoutReference]);
+            if($withdrawalId>0)$db->prepare('DELETE FROM withdrawal_requests WHERE id=:id')->execute(['id'=>$withdrawalId]);
+            if($bankId>0)$db->prepare('DELETE FROM customer_bank_accounts WHERE id=:id')->execute(['id'=>$bankId]);
+            $db->prepare('DELETE FROM financial_funding_events WHERE customer_id=:id')->execute(['id'=>$customerId]);
             $db->prepare('DELETE le FROM ledger_entries le JOIN ledger_transactions lt ON lt.id=le.transaction_id WHERE lt.idempotency_key=:key')->execute(['key'=>'funding:'.$key]);
             $db->prepare('DELETE FROM ledger_transactions WHERE idempotency_key=:key')->execute(['key'=>'funding:'.$key]);
             $db->prepare('DELETE FROM financial_accounts WHERE customer_id=:id')->execute(['id'=>$customerId]);
