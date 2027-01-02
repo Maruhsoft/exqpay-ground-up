@@ -25,6 +25,7 @@ test('customer can submit a KYC application and sees the pending state', async (
   await page.unroute('**/api/v1/**');
   await page.context().addCookies([{ name: 'exqpay_csrf_customer', value: 'browser-test-token', url: 'http://127.0.0.1:8080' }]);
   let submitted = false;
+  await page.route('**/api/v1/customer/financial-accounts', route => route.fulfill({ json: ok({ items: [] }) }));
   await page.route('**/api/v1/customer/kyc', route => route.fulfill({ json: ok({ kyc_status: submitted ? 'pending' : 'not_started', kyc_level: 'none' }) }));
   await page.route('**/api/v1/customer/kyc/submissions', route => route.request().method() === 'POST'
     ? (submitted = true, route.fulfill({ status: 201, json: ok({ submission_id: 91, status: 'pending' }) }))
@@ -47,6 +48,7 @@ test('customer bank registration shows provider verification but awaits whitelis
   await page.unroute('**/api/v1/**');
   await page.context().addCookies([{ name: 'exqpay_csrf_customer', value: 'browser-test-token', url: 'http://127.0.0.1:8080' }]);
   let added = false;
+  await page.route('**/api/v1/customer/financial-accounts', route => route.fulfill({ json: ok({ items: [{ currency_code: 'NGN', balance_minor: 100000, reserved_minor: 0, available_minor: 100000 }] }) }));
   await page.route('**/api/v1/customer/kyc', route => route.fulfill({ json: ok({ kyc_status: 'approved', kyc_level: 'standard' }) }));
   await page.route('**/api/v1/customer/kyc/submissions', route => route.fulfill({ json: ok({ items: [] }) }));
   await page.route('**/api/v1/customer/withdrawals', route => route.fulfill({ json: ok({ items: [] }) }));
