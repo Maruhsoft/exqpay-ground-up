@@ -34,7 +34,7 @@ final class TemplateEngineContractTest extends TestCase
     {
         $engine = file_get_contents(dirname(__DIR__, 3) . '/public/assets/js/exq-ui.js');
         self::assertIsString($engine);
-        foreach (['function compose(spec)', 'case \'grid\'', 'case \'card\'', 'case \'field\'', '--gold:#ffca28', '@media(max-width:680px)', 'function renderCustomer()', 'function renderAdmin()'] as $needle) {
+        foreach (['function compose(spec)', 'case \'grid\'', 'case \'card\'', 'case \'field\'', '--gold:#ffca28', '@media(max-width:680px)', 'function renderCustomer()', 'function renderAdmin()', 'function ask(title,label,options={})', 'withdrawal-filter', 'levelInput.value'] as $needle) {
             self::assertStringContainsString($needle, $engine);
         }
     }
