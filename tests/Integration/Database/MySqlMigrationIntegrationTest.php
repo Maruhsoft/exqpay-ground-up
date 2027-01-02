@@ -50,14 +50,15 @@ final class MySqlMigrationIntegrationTest extends TestCase
             '0009_kyc_customer_audit_actors.sql',
             '0010_withdrawal_payout_reference.sql',
             '0011_ledger_chart_of_accounts.sql',
+            '0012_operational_compliance_funding_reconciliation.sql',
         ], $firstRun);
 
         $rows = self::$db->query('SELECT migration, checksum FROM schema_migrations ORDER BY migration')->fetchAll(PDO::FETCH_ASSOC);
-        self::assertCount(11, $rows);
+        self::assertCount(12, $rows);
         self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $rows[0]['checksum']);
         self::assertSame([], $runner->migrate());
 
-        foreach (['customers', 'admins', 'customer_sessions', 'admin_sessions', 'mfa_methods', 'mfa_recovery_codes', 'auth_challenges', 'security_events', 'customer_oauth_identities', 'customer_oauth_states', 'customer_kyc_submissions', 'customer_kyc_documents', 'customer_kyc_review_events', 'customer_bank_accounts', 'customer_bank_account_events', 'customer_withdrawal_destinations', 'financial_accounts', 'ledger_transactions', 'ledger_entries', 'ledger_accounts', 'withdrawal_requests', 'withdrawal_events'] as $table) {
+        foreach (['customers', 'admins', 'customer_sessions', 'admin_sessions', 'mfa_methods', 'mfa_recovery_codes', 'auth_challenges', 'security_events', 'customer_oauth_identities', 'customer_oauth_states', 'customer_kyc_submissions', 'customer_kyc_documents', 'customer_kyc_review_events', 'customer_bank_accounts', 'customer_bank_account_events', 'customer_withdrawal_destinations', 'financial_accounts', 'ledger_transactions', 'ledger_entries', 'ledger_accounts', 'withdrawal_requests', 'withdrawal_events', 'kyc_document_lifecycle_events', 'financial_funding_events', 'treasury_statement_lines'] as $table) {
             $statement = self::$db->prepare('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name=:table');
             $statement->execute(['table' => $table]);
             self::assertSame(1, (int) $statement->fetchColumn(), "Expected table {$table} to exist.");
@@ -311,6 +312,38 @@ final class MySqlMigrationIntegrationTest extends TestCase
 
         self::$db->prepare('DELETE FROM customer_bank_accounts WHERE id=:id')->execute(['id'=>$bankId]);
         $this->deleteCustomer($customerId);
+    }
+
+
+    public function testConfirmedFundingIsIdempotentAndTreasuryStatementsReconcile(): void
+    {
+        $runner = new MigrationRunner(self::$db, dirname(__DIR__, 3) . '/database/migrations');
+        $runner->migrate();
+        $customerId = $this->createCustomer();
+        $source = 'settlement-' . bin2hex(random_bytes(8));
+        $key = 'funding-' . bin2hex(random_bytes(12));
+        $service = new \\Exqpay\\Financial\\FundingService(self::$db);
+        try {
+            $first = $service->creditConfirmed($customerId, 250000, 'NGN', $source, $key);
+            $second = $service->creditConfirmed($customerId, 250000, 'NGN', $source, $key);
+            self::assertSame('posted', $first['status']);
+            self::assertSame('already_posted', $second['status']);
+            $balance = self::$db->prepare("SELECT balance_minor FROM financial_accounts WHERE customer_id=:customer AND currency_code='NGN'");
+            $balance->execute(['customer'=>$customerId]);
+            self::assertSame(250000, (int)$balance->fetchColumn());
+            $reconciliation = new \\Exqpay\\Financial\\TreasuryReconciliationService(self::$db);
+            self::assertSame('matched', $reconciliation->reconcileLine($source, 250000, 'NGN', gmdate('Y-m-d'))['status']);
+            self::assertSame('mismatch', $reconciliation->reconcileLine($source . '-wrong', 1, 'USD', gmdate('Y-m-d'))['status']);
+            $summary = $reconciliation->summary();
+            self::assertNotEmpty($summary);
+        } finally {
+            self::$db->prepare('DELETE FROM treasury_statement_lines WHERE source_reference LIKE :source')->execute(['source'=>$source.'%']);
+            $self::$db->prepare('DELETE FROM financial_funding_events WHERE customer_id=:id')->execute(['id'=>$customerId]);
+            self::$db->prepare('DELETE le FROM ledger_entries le JOIN ledger_transactions lt ON lt.id=le.transaction_id WHERE lt.idempotency_key=:key')->execute(['key'=>'funding:'.$key]);
+            self::$db->prepare('DELETE FROM ledger_transactions WHERE idempotency_key=:key')->execute(['key'=>'funding:'.$key]);
+            self::$db->prepare('DELETE FROM financial_accounts WHERE customer_id=:id')->execute(['id'=>$customerId]);
+            $this->deleteCustomer($customerId);
+        }
     }
 
     public function testMigrationRunnerRejectsModifiedAppliedMigration(): void
