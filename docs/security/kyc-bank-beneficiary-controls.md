@@ -14,9 +14,9 @@ The customer interface is `/customer/compliance.html`; the administrator review 
 
 ## Private document handling
 
-`PrivateDocumentStorage` stores random-key files outside the public web root, applies restrictive directory/file permissions, checks the resolved storage path, detects MIME from file bytes, checks image/PDF signatures and enforces the configured per-file size. Document bytes are only served through an authenticated administrator route requiring `kyc.read` permission and fresh MFA. The database stores metadata and opaque storage keys, not public URLs.
+`PrivateDocumentStorage` stores random-key files outside the public web root, applies restrictive directory/file permissions, checks the resolved storage path, detects MIME from file bytes, checks image/PDF signatures and enforces the configured per-file size. Document bytes are only served through an authenticated administrator route requiring `kyc.read` permission and fresh MFA. Successful document access is recorded in the central security event log with submission/document identifiers. The database stores metadata and opaque storage keys, not public URLs.
 
-Production still needs an antivirus/malware scanning integration, retention/deletion jobs and audit logging for document reads/deletion before document storage is treated as fully production-hardened. See `docs/compliance/kyc-bank-withdrawal-workflows.md` for required hosting and key configuration.
+Production still needs an antivirus/malware scanning integration, retention/deletion jobs and audited deletion before document storage is treated as fully production-hardened. See `docs/compliance/kyc-bank-withdrawal-workflows.md` for required hosting and key configuration.
 
 ## Bank beneficiary lifecycle
 
