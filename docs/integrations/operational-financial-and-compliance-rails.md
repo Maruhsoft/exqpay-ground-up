@@ -64,7 +64,7 @@ Treasury statement reconciliation is a separate control. Supply a bank/treasury 
 source_reference,amount_minor,currency_code,statement_date
 ```
 
-Rows are matched against confirmed funding references and exact amount/currency. Unmatched and mismatched lines remain visible in `treasury_statement_lines`; reconciliation never creates a customer credit. Administrators with `treasury.reconcile` and fresh MFA can view the reconciliation summary at `GET /api/v1/admin/treasury/reconciliation`.
+Rows are matched against confirmed funding references or completed withdrawal payout references with exact amount/currency. Unmatched and mismatched lines remain visible in `treasury_statement_lines`; reconciliation never creates a customer credit or marks a withdrawal paid. Administrators with `treasury.reconcile` and fresh MFA can view the reconciliation summary at `GET /api/v1/admin/treasury/reconciliation`.
 
 This integration posts incoming customer funding only. It does not initiate bank transfers or mark a withdrawal paid. Exqpay treasury must execute the payout through its approved banking channel, then an authorized administrator records the actual bank transfer reference in the existing withdrawal settlement journey.
 
