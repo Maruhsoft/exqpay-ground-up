@@ -65,3 +65,12 @@ jobs:
 
       - name: Unit and MySQL integration tests
         run: composer test
+
+      - name: Install browser test dependencies
+        run: npm install --no-package-lock
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Browser-based end-to-end tests
+        run: npm run test:e2e
