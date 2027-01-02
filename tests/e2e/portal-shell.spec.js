@@ -140,3 +140,26 @@ test('admin bank beneficiary controls follow ownership and whitelist state', asy
   await expect(revoked.getByRole('button', { name: 'Revoke' })).toHaveCount(0);
   await expect(revoked.getByRole('button', { name: 'Whitelist' })).toHaveCount(0);
 });
+
+test('admin withdrawal actions are restricted to the correct ledger states', async ({ page }) => {
+  await page.unroute('**/api/v1/**');
+  await page.route('**/api/v1/admin/kyc/submissions**', route => route.fulfill({ json: ok({ items: [] }) }));
+  await page.route('**/api/v1/admin/kyc/documents**', route => route.fulfill({ json: ok({ items: [] }) }));
+  await page.route('**/api/v1/admin/bank-accounts**', route => route.fulfill({ json: ok({ items: [] }) }));
+  await page.route('**/api/v1/admin/withdrawals**', route => route.fulfill({ json: ok({ items: [
+    { id: 91, currency_code: 'NGN', amount_minor: 250000, display_name: 'Pending Payout Customer', status: 'pending_review', bank_name: 'Test Bank', account_name: 'Pending Owner', account_number_last4: '9090' },
+    { id: 92, currency_code: 'NGN', amount_minor: 500000, display_name: 'Approved Payout Customer', status: 'approved', bank_name: 'Test Bank', account_name: 'Approved Owner', account_number_last4: '8080' },
+    { id: 93, currency_code: 'NGN', amount_minor: 750000, display_name: 'Paid Payout Customer', status: 'paid', bank_name: 'Test Bank', account_name: 'Paid Owner', account_number_last4: '7070', payout_reference: 'BANK-PAID-93' }
+  ] }) }));
+  await page.route('**/api/v1/admin/treasury/reconciliation', route => route.fulfill({ json: ok({ items: [] }) }));
+  await page.goto('/admin/compliance.html');
+  const pending = page.locator('#withdrawal-queue .row').filter({ hasText: 'Pending Payout Customer' });
+  const approved = page.locator('#withdrawal-queue .row').filter({ hasText: 'Approved Payout Customer' });
+  const paid = page.locator('#withdrawal-queue .row').filter({ hasText: 'Paid Payout Customer' });
+  await expect(pending.getByRole('button', { name: 'Approve' })).toBeVisible();
+  await expect(pending.getByRole('button', { name: 'Reject' })).toBeVisible();
+  await expect(pending.getByRole('button', { name: 'Mark paid' })).toHaveCount(0);
+  await expect(approved.getByRole('button', { name: 'Mark paid' })).toBeVisible();
+  await expect(approved.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+  await expect(paid.getByRole('button')).toHaveCount(0);
+});
