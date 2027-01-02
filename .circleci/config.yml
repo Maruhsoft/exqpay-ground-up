@@ -1,0 +1,36 @@
+version: 2.1
+
+jobs:
+  php-quality:
+    docker:
+      - image: cimg/php:8.3
+    working_directory: ~/project
+    steps:
+      - checkout
+      - run:
+          name: Verify PHP and Composer
+          command: |
+            php --version
+            composer --version
+      - restore_cache:
+          keys:
+            - composer-v1-{{ checksum "composer.lock" }}
+            - composer-v1-
+      - run:
+          name: Install dependencies
+          command: composer install --no-interaction --prefer-dist
+      - save_cache:
+          key: composer-v1-{{ checksum "composer.lock" }}
+          paths:
+            - vendor
+      - run:
+          name: PHP syntax checks
+          command: composer lint
+      - run:
+          name: PHPUnit
+          command: composer test
+
+workflows:
+  exqpay-php:
+    jobs:
+      - php-quality
