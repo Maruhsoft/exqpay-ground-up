@@ -55,5 +55,13 @@ jobs:
       - name: PHP syntax check
         run: composer lint
 
+      - name: Frontend template syntax check
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Validate declarative frontend engine
+        run: node --check public/assets/js/exq-ui.js
+
       - name: Unit and MySQL integration tests
         run: composer test
