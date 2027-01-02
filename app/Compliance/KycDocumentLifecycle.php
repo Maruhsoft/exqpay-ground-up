@@ -11,8 +11,7 @@ final class KycDocumentLifecycle
     {
         if($retentionDays<30||$retentionDays>3650) throw new RuntimeException('KYC retention must be between 30 and 3650 days.');
         $limit=max(1,min(500,$limit));
-        $q=$this->db->prepare("SELECT d.id,d.submission_id,d.storage_key FROM customer_kyc_documents d JOIN customer_kyc_submissions s ON s.id=d.submission_id WHERE d.deleted_at IS NULL AND s.status IN ('approved','rejected','superseded') AND COALESCE(s.reviewed_at,s.submitted_at)<DATE_SUB(UTC_TIMESTAMP(6),INTERVAL :days DAY) ORDER BY d.id LIMIT {$limit}");
-        $q->bindValue(':days',$retentionDays,PDO::PARAM_INT);$q->execute();$items=$q->fetchAll(PDO::FETCH_ASSOC);
+        $q=$this->db->query("SELECT d.id,d.submission_id,d.storage_key FROM customer_kyc_documents d JOIN customer_kyc_submissions s ON s.id=d.submission_id WHERE d.deleted_at IS NULL AND s.status IN ('approved','rejected','superseded') AND COALESCE(s.reviewed_at,s.submitted_at)<DATE_SUB(UTC_TIMESTAMP(6),INTERVAL {$retentionDays} DAY) ORDER BY d.id LIMIT {$limit}");$items=$q->fetchAll(PDO::FETCH_ASSOC);
         $deleted=0;$failed=0;
         foreach($items as $item){
             try{
