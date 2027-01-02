@@ -113,3 +113,30 @@ test('admin KYC review actions are visible for pending submissions', async ({ pa
   await expect(row.getByRole('button', { name: 'Approve' })).toBeVisible();
   await expect(row.getByRole('button', { name: 'Reject' })).toBeVisible();
 });
+
+test('admin bank beneficiary controls follow ownership and whitelist state', async ({ page }) => {
+  await page.unroute('**/api/v1/**');
+  await page.route('**/api/v1/admin/kyc/submissions**', route => route.fulfill({ json: ok({ items: [] }) }));
+  await page.route('**/api/v1/admin/kyc/documents**', route => route.fulfill({ json: ok({ items: [] }) }));
+  await page.route('**/api/v1/admin/bank-accounts**', route => route.fulfill({ json: ok({ items: [
+    { id: 81, bank_name: 'Pending Bank', account_name: 'Pending Owner', account_number_last4: '1111', email: 'pending@example.test', kyc_status: 'approved', kyc_legal_name: 'Pending Owner', ownership_status: 'pending', whitelist_status: 'pending', verification_method: 'provider_lookup' },
+    { id: 82, bank_name: 'Verified Bank', account_name: 'Verified Owner', account_number_last4: '2222', email: 'verified@example.test', kyc_status: 'approved', kyc_legal_name: 'Verified Owner', ownership_status: 'verified', whitelist_status: 'pending', verification_method: 'manual' },
+    { id: 83, bank_name: 'Approved Bank', account_name: 'Approved Owner', account_number_last4: '3333', email: 'approved@example.test', kyc_status: 'approved', kyc_legal_name: 'Approved Owner', ownership_status: 'verified', whitelist_status: 'whitelisted', verification_method: 'manual' },
+    { id: 84, bank_name: 'Revoked Bank', account_name: 'Revoked Owner', account_number_last4: '4444', email: 'revoked@example.test', kyc_status: 'approved', kyc_legal_name: 'Revoked Owner', ownership_status: 'verified', whitelist_status: 'revoked', verification_method: 'manual' }
+  ] }) }));
+  await page.route('**/api/v1/admin/withdrawals**', route => route.fulfill({ json: ok({ items: [] }) }));
+  await page.route('**/api/v1/admin/treasury/reconciliation', route => route.fulfill({ json: ok({ items: [] }) }));
+  await page.goto('/admin/compliance.html');
+  const pending = page.locator('#bank-queue .row').filter({ hasText: 'Pending Bank' });
+  const verified = page.locator('#bank-queue .row').filter({ hasText: 'Verified Bank' });
+  const approved = page.locator('#bank-queue .row').filter({ hasText: 'Approved Bank' });
+  const revoked = page.locator('#bank-queue .row').filter({ hasText: 'Revoked Bank' });
+  await expect(pending.getByRole('button', { name: 'Verify ownership' })).toBeVisible();
+  await expect(pending.getByRole('button', { name: 'Fail verification' })).toBeVisible();
+  await expect(pending.getByRole('button', { name: 'Whitelist' })).toHaveCount(0);
+  await expect(verified.getByRole('button', { name: 'Whitelist' })).toBeVisible();
+  await expect(approved.getByRole('button', { name: 'Block' })).toBeVisible();
+  await expect(approved.getByRole('button', { name: 'Revoke' })).toBeVisible();
+  await expect(revoked.getByRole('button', { name: 'Revoke' })).toHaveCount(0);
+  await expect(revoked.getByRole('button', { name: 'Whitelist' })).toHaveCount(0);
+});
