@@ -346,6 +346,75 @@ final class MySqlMigrationIntegrationTest extends TestCase
         }
     }
 
+
+    public function testBankProviderConfirmsOwnershipButDoesNotWhitelist(): void
+    {
+        $runner = new MigrationRunner(self::$db, dirname(__DIR__, 3) . '/database/migrations');
+        $runner->migrate();
+        $customerId = $this->createCustomer();
+        $oldKey = getenv('BANK_ACCOUNT_FINGERPRINT_KEY');
+        putenv('BANK_ACCOUNT_FINGERPRINT_KEY=' . bin2hex(random_bytes(32)));
+        $bankId = 0;
+        try {
+            $provider = new class implements \\Exqpay\\Financial\\BankVerificationProvider {
+                public function verify(string $countryCode,string $currencyCode,string $bankCode,string $accountNumber): array
+                {
+                    self::assertSame('NG',$countryCode);
+                    self::assertSame('NGN',$currencyCode);
+                    self::assertSame('0123456789',$accountNumber);
+                    return ['account_name'=>'Verified Name','reference'=>'provider-ref-123'];
+                }
+            };
+            $workflow = new \\Exqpay\\Financial\\BankBeneficiaryWorkflow(self::$db,new SecretCipher(random_bytes(SODIUM_CRYPTO_SECRETBOX_KEYBYTES)),$provider);
+            $bankId = $workflow->add($customerId,['country_code'=>'NG','currency_code'=>'NGN','bank_name'=>'Test Bank','bank_code'=>'001','account_number'=>'0123456789','account_name'=>'Customer Supplied Name']);
+            $row = self::$db->query('SELECT ownership_status,whitelist_status,verification_method,verification_reference,account_name FROM customer_bank_accounts WHERE id='.(int)$bankId)->fetch(PDO::FETCH_ASSOC);
+            self::assertSame('verified',$row['ownership_status']);
+            self::assertSame('pending',$row['whitelist_status']);
+            self::assertSame('provider_lookup',$row['verification_method']);
+            self::assertSame('provider-ref-123',$row['verification_reference']);
+            self::assertSame('Verified Name',$row['account_name']);
+        } finally {
+            if ($oldKey === false) putenv('BANK_ACCOUNT_FINGERPRINT_KEY'); else putenv('BANK_ACCOUNT_FINGERPRINT_KEY='.$oldKey);
+            if ($bankId > 0) {
+                self::$db->prepare('DELETE FROM customer_bank_account_events WHERE bank_account_id=:id')->execute(['id'=>$bankId]);
+                self::$db->prepare('DELETE FROM customer_bank_accounts WHERE id=:id')->execute(['id'=>$bankId]);
+            }
+            $this->deleteCustomer($customerId);
+        }
+    }
+
+    public function testKycRetentionDeletesOnlyExpiredTerminalDocumentsAndAudits(): void
+    {
+        $runner = new MigrationRunner(self::$db, dirname(__DIR__, 3) . '/database/migrations');
+        $runner->migrate();
+        $customerId = $this->createCustomer();
+        $root = sys_get_temp_dir() . '/exqpay-kyc-retention-' . bin2hex(random_bytes(6));
+        mkdir($root,0700,true);
+        $key = bin2hex(random_bytes(32)) . '.bin';
+        file_put_contents($root . DIRECTORY_SEPARATOR . $key,'private test document');
+        $submission = self::$db->prepare("INSERT INTO customer_kyc_submissions(customer_id,submission_number,status,legal_name,date_of_birth,country_code,residential_address,document_type,document_number_ciphertext,document_number_fingerprint,submitted_at,reviewed_at,decision_reason,created_at,updated_at) VALUES(:customer,1,'rejected','Test Person','1990-01-01','NG','Test Address','national_id',:cipher,:fingerprint,DATE_SUB(UTC_TIMESTAMP(6),INTERVAL 400 DAY),DATE_SUB(UTC_TIMESTAMP(6),INTERVAL 400 DAY),'Rejected',DATE_SUB(UTC_TIMESTAMP(6),INTERVAL 400 DAY),UTC_TIMESTAMP(6))");
+        $submission->execute(['customer'=>$customerId,'cipher'=>random_bytes(48),'fingerprint'=>random_bytes(32)]);
+        $submissionId=(int)self::$db->lastInsertId();
+        $document=self::$db->prepare('INSERT INTO customer_kyc_documents(submission_id,document_kind,storage_key,original_filename,detected_mime,byte_size,sha256,uploaded_at) VALUES(:submission,\'identity_front\',:key,\'id.pdf\',\'application/pdf\',20,:hash,DATE_SUB(UTC_TIMESTAMP(6),INTERVAL 400 DAY))');
+        $document->execute(['submission'=>$submissionId,'key'=>$key,'hash'=>hash('sha256','private test document',true)]);
+        $documentId=(int)self::$db->lastInsertId();
+        try {
+            $storage = new \\Exqpay\\Compliance\\PrivateDocumentStorage($root);
+            $result = (new \\Exqpay\\Compliance\\KycDocumentLifecycle(self::$db,$storage))->purgeExpired(365,10);
+            self::assertSame(1,$result['deleted']);
+            self::assertFileDoesNotExist($root . DIRECTORY_SEPARATOR . $key);
+            $q=self::$db->prepare('SELECT deleted_at FROM customer_kyc_documents WHERE id=:id');$q->execute(['id'=>$documentId]);
+            self::assertNotFalse($q->fetchColumn());
+            self::assertSame(1,(int)self::$db->query('SELECT COUNT(*) FROM kyc_document_lifecycle_events WHERE document_id='.(int)$documentId)->fetchColumn());
+        } finally {
+            self::$db->prepare('DELETE FROM kyc_document_lifecycle_events WHERE document_id=:id')->execute(['id'=>$documentId]);
+            self::$db->prepare('DELETE FROM customer_kyc_documents WHERE id=:id')->execute(['id'=>$documentId]);
+            self::$db->prepare('DELETE FROM customer_kyc_submissions WHERE id=:id')->execute(['id'=>$submissionId]);
+            $this->deleteCustomer($customerId);
+            @rmdir($root);
+        }
+    }
+
     public function testMigrationRunnerRejectsModifiedAppliedMigration(): void
     {
         $directory = sys_get_temp_dir() . '/exqpay-migrations-' . bin2hex(random_bytes(6));
