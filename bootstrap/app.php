@@ -33,7 +33,7 @@ require dirname(__DIR__) . '/vendor/autoload.php';
 Environment::load(dirname(__DIR__) . '/.env');
 $router = new Router();
 $router->get('/api/v1/health', static fn (Request $r): Response => Response::success(['status'=>'ok','service'=>'exqpay-v2','api_version'=>'v1'],200,$r->requestId));
-$authController=null;$customerOAuthController=null;$complianceController=null;
+$authController=null;$customerOAuthController=null;$complianceController=null;$fundingWebhookController=null;
 $controller=static function()use(&$authController):AuthController{
  if($authController instanceof AuthController)return $authController;
  $db=Connection::fromEnvironment();$life=max(300,(int)(getenv('SESSION_ABSOLUTE_TIMEOUT')?:43200));$sessions=new SessionStore($db,max(60,(int)(getenv('SESSION_IDLE_TIMEOUT')?:1800)));$cipher=MfaCipherFactory::fromEnvironment();
@@ -47,9 +47,9 @@ $customerOAuth=static function()use(&$customerOAuthController):CustomerOAuthCont
 $compliance=static function()use(&$complianceController):ComplianceController{
  if($complianceController instanceof ComplianceController)return $complianceController;
  $db=Connection::fromEnvironment();$cipher=MfaCipherFactory::fromEnvironment();$sessions=new SessionStore($db,max(60,(int)(getenv('SESSION_IDLE_TIMEOUT')?:1800)));$storage=new PrivateDocumentStorage();
- $complianceController=new ComplianceController($sessions,new StepUpGuard($db,300),new Permission(new PdoPermissionRepository($db)),new KycWorkflow($db,$storage,DataCipherFactory::fromEnvironment('KYC_DOCUMENT_NUMBER_KEY')),$storage,new BankBeneficiaryWorkflow($db,DataCipherFactory::fromEnvironment('BANK_ACCOUNT_ENCRYPTION_KEY')),new WithdrawalService($db,KycEligibility::fromEnvironment($db),new BankAccountWhitelist($db)),new SecurityEventLogger($db));return $complianceController;
+ $complianceController=new ComplianceController($sessions,new StepUpGuard($db,300),new Permission(new PdoPermissionRepository($db)),new KycWorkflow($db,$storage,DataCipherFactory::fromEnvironment('KYC_DOCUMENT_NUMBER_KEY')),$storage,new BankBeneficiaryWorkflow($db,DataCipherFactory::fromEnvironment('BANK_ACCOUNT_ENCRYPTION_KEY'),HttpBankVerificationProvider::fromEnvironment()),new WithdrawalService($db,KycEligibility::fromEnvironment($db),new BankAccountWhitelist($db)),new SecurityEventLogger($db),new TreasuryReconciliationService($db));return $complianceController;
 };
-$router->get('/api/v1/auth/customer/google/start',static fn(Request $r):Response=>$customerOAuth()->start($r));
+$fundingWebhook=static function()use(&$fundingWebhookController):FundingWebhookController{\n if($fundingWebhookController instanceof FundingWebhookController)return $fundingWebhookController;\n $fundingWebhookController=new FundingWebhookController(new FundingService(Connection::fromEnvironment()));return $fundingWebhookController;\n};\n$router->add('POST','/api/v1/webhooks/funding/confirmed',static fn(Request $r):Response=>$fundingWebhook()->confirmed($r));\n$router->get('/api/v1/admin/treasury/reconciliation',static fn(Request $r):Response=>$compliance()->adminTreasurySummary($r));\n$router->get('/api/v1/auth/customer/google/start',static fn(Request $r):Response=>$customerOAuth()->start($r));
 $router->get('/api/v1/auth/customer/google/callback',static fn(Request $r):Response=>$customerOAuth()->callback($r));
 $router->add('POST','/api/v1/auth/customer/google/link/start',static fn(Request $r):Response=>$customerOAuth()->linkStart($r));
 $router->get('/api/v1/auth/customer/google/link/callback',static fn(Request $r):Response=>$customerOAuth()->linkCallback($r));
