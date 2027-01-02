@@ -87,3 +87,29 @@ test('customer and admin compliance views have no horizontal overflow on mobile'
     expect(width).toBeLessThanOrEqual(390);
   }
 });
+
+test('admin KYC review actions are visible for pending submissions', async ({ page }) => {
+  await page.unroute('**/api/v1/**');
+  await page.route('**/api/v1/admin/kyc/submissions**', route => route.fulfill({
+    json: ok({ items: [{
+      id: 72,
+      legal_name: 'Review Test Customer',
+      country_code: 'NG',
+      document_type: 'national_id',
+      email: 'review@example.test',
+      date_of_birth: '1990-01-01',
+      submission_number: 1,
+      status: 'pending'
+    }] })
+  }));
+  await page.route('**/api/v1/admin/kyc/documents**', route => route.fulfill({ json: ok({ items: [] }) }));
+  await page.route('**/api/v1/admin/bank-accounts**', route => route.fulfill({ json: ok({ items: [] }) }));
+  await page.route('**/api/v1/admin/withdrawals**', route => route.fulfill({ json: ok({ items: [] }) }));
+  await page.route('**/api/v1/admin/treasury/reconciliation', route => route.fulfill({ json: ok({ items: [] }) }));
+  await page.goto('/admin/compliance.html');
+  const row = page.locator('#kyc-queue .row').filter({ hasText: 'Review Test Customer' });
+  await expect(row).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Request information' })).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Approve' })).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Reject' })).toBeVisible();
+});
