@@ -12,7 +12,7 @@ This is a control and deployment checklist, not a claim of independent penetrati
 - Funding credits require an HMAC-authenticated server-to-server request and an idempotency key; the balance update and double-entry ledger post share one database transaction.
 - Treasury reconciliation matches source reference, amount and currency. It never credits a customer account.
 - Withdrawal approval remains separate from actual payout. Settlement requires an approved withdrawal and a bank transfer reference.
-- Treasury summary access requires an administrator permission and fresh MFA.
+- Treasury summary access requires the dedicated administrator permission; sensitive payout and KYC actions retain their existing fresh-MFA step-up.
 
 ## Required before production activation
 
