@@ -26,6 +26,7 @@ test('customer and admin compliance views remain usable at mobile width', async 
   for (const path of ['/customer/compliance.html','/admin/compliance.html']) {
     await page.goto(path);
     await expect(page.locator('main')).toBeVisible();
-    await expect(page.locator('body')).not.toHaveJSProperty('scrollWidth', { greaterThan: 390 });
+    const width = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(width).toBeLessThanOrEqual(390);
   }
 });
