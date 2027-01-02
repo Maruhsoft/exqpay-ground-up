@@ -318,7 +318,8 @@ final class MySqlMigrationIntegrationTest extends TestCase
 
     public function testConfirmedFundingIsIdempotentAndTreasuryStatementsReconcile(): void
     {
-        $runner = new MigrationRunner(self::$db, dirname(__DIR__, 3) . '/database/migrations');
+        $db = self::$db;
+        $runner = new MigrationRunner($db, dirname(__DIR__, 3) . '/database/migrations');
         $runner->migrate();
         $customerId = $this->createCustomer();
         $source = 'settlement-' . bin2hex(random_bytes(8));
@@ -326,34 +327,34 @@ final class MySqlMigrationIntegrationTest extends TestCase
         $payoutReference = 'payout-' . bin2hex(random_bytes(8));
         $bankId = 0;
         $withdrawalId = 0;
-        $service = new \Exqpay\Financial\FundingService(self::$db);
+        $service = new \Exqpay\Financial\FundingService($db);
         try {
             $first = $service->creditConfirmed($customerId, 250000, 'NGN', $source, $key);
             $second = $service->creditConfirmed($customerId, 250000, 'NGN', $source, $key);
             self::assertSame('posted', $first['status']);
             self::assertSame('already_posted', $second['status']);
-            $balance = self::$db->prepare("SELECT balance_minor FROM financial_accounts WHERE customer_id=:customer AND currency_code='NGN'");
+            $balance = $db->prepare("SELECT balance_minor FROM financial_accounts WHERE customer_id=:customer AND currency_code='NGN'");
             $balance->execute(['customer'=>$customerId]);
             self::assertSame(250000, (int)$balance->fetchColumn());
-            $reconciliation = new \Exqpay\Financial\TreasuryReconciliationService(self::$db);
+            $reconciliation = new \Exqpay\Financial\TreasuryReconciliationService($db);
             self::assertSame('matched', $reconciliation->reconcileLine($source, 250000, 'NGN', gmdate('Y-m-d'))['status']);
             self::assertSame('mismatch', $reconciliation->reconcileLine($source, 249999, 'NGN', gmdate('Y-m-d'))['status']);
-            $bank = self::$db->prepare("INSERT INTO customer_bank_accounts(customer_id,public_id,country_code,currency_code,bank_code,bank_name,account_number_ciphertext,account_number_fingerprint,account_number_last4,account_name,ownership_status,whitelist_status,verification_method,verified_at,whitelisted_at,created_at,updated_at) VALUES(:customer,:public,'NG','NGN','001','Test Bank',:cipher,:fingerprint,'6789','Test Customer','verified','whitelisted','manual_review',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
+            $bank = $db->prepare("INSERT INTO customer_bank_accounts(customer_id,public_id,country_code,currency_code,bank_code,bank_name,account_number_ciphertext,account_number_fingerprint,account_number_last4,account_name,ownership_status,whitelist_status,verification_method,verified_at,whitelisted_at,created_at,updated_at) VALUES(:customer,:public,'NG','NGN','001','Test Bank',:cipher,:fingerprint,'6789','Test Customer','verified','whitelisted','manual_review',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
             $bank->execute(['customer'=>$customerId,'public'=>strtoupper(substr(bin2hex(random_bytes(16)),0,26)),'cipher'=>random_bytes(48),'fingerprint'=>random_bytes(32)]);
-            $bankId=(int)self::$db->lastInsertId();
-            $accountQuery=self::$db->prepare("SELECT id FROM financial_accounts WHERE customer_id=:customer AND currency_code='NGN'");$accountQuery->execute(['customer'=>$customerId]);$accountId=(int)$accountQuery->fetchColumn();
-            $withdrawal=self::$db->prepare("INSERT INTO withdrawal_requests(public_reference,idempotency_key,customer_id,financial_account_id,bank_account_id,amount_minor,currency_code,status,payout_reference,created_at,updated_at) VALUES(:public,:key,:customer,:account,:bank,70000,'NGN','paid',:payout,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
+            $bankId=(int)$db->lastInsertId();
+            $accountQuery=$db->prepare("SELECT id FROM financial_accounts WHERE customer_id=:customer AND currency_code='NGN'");$accountQuery->execute(['customer'=>$customerId]);$accountId=(int)$accountQuery->fetchColumn();
+            $withdrawal=$db->prepare("INSERT INTO withdrawal_requests(public_reference,idempotency_key,customer_id,financial_account_id,bank_account_id,amount_minor,currency_code,status,payout_reference,created_at,updated_at) VALUES(:public,:key,:customer,:account,:bank,70000,'NGN','paid',:payout,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))");
             $withdrawal->execute(['public'=>strtoupper(substr(bin2hex(random_bytes(16)),0,26)),'key'=>'payout-key-'.bin2hex(random_bytes(10)),'customer'=>$customerId,'account'=>$accountId,'bank'=>$bankId,'payout'=>$payoutReference]);
-            $withdrawalId=(int)self::$db->lastInsertId();
+            $withdrawalId=(int)$db->lastInsertId();
             self::assertSame('matched', $reconciliation->reconcileLine($payoutReference, 70000, 'NGN', gmdate('Y-m-d'))['status']);
             $summary = $reconciliation->summary();
             self::assertNotEmpty($summary);
         } finally {
-            self::$db->prepare('DELETE FROM treasury_statement_lines WHERE source_reference LIKE :source')->execute(['source'=>$source.'%']);
-            $self::$db->prepare('DELETE FROM financial_funding_events WHERE customer_id=:id')->execute(['id'=>$customerId]);
-            self::$db->prepare('DELETE le FROM ledger_entries le JOIN ledger_transactions lt ON lt.id=le.transaction_id WHERE lt.idempotency_key=:key')->execute(['key'=>'funding:'.$key]);
-            self::$db->prepare('DELETE FROM ledger_transactions WHERE idempotency_key=:key')->execute(['key'=>'funding:'.$key]);
-            self::$db->prepare('DELETE FROM financial_accounts WHERE customer_id=:id')->execute(['id'=>$customerId]);
+            $db->prepare('DELETE FROM treasury_statement_lines WHERE source_reference LIKE :source')->execute(['source'=>$source.'%']);
+            $$db->prepare('DELETE FROM financial_funding_events WHERE customer_id=:id')->execute(['id'=>$customerId]);
+            $db->prepare('DELETE le FROM ledger_entries le JOIN ledger_transactions lt ON lt.id=le.transaction_id WHERE lt.idempotency_key=:key')->execute(['key'=>'funding:'.$key]);
+            $db->prepare('DELETE FROM ledger_transactions WHERE idempotency_key=:key')->execute(['key'=>'funding:'.$key]);
+            $db->prepare('DELETE FROM financial_accounts WHERE customer_id=:id')->execute(['id'=>$customerId]);
             $this->deleteCustomer($customerId);
         }
     }
