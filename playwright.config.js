@@ -12,7 +12,7 @@ module.exports = defineConfig({
   },
   projects: [
     { name: 'chromium-desktop', use: { ...devices['Desktop Chrome'] } },
-    { name: 'chromium-mobile', use: { ...devices['iPhone 13'], defaultBrowserType: 'chromium' } }
+    { name: 'chromium-mobile', use: { ...devices['Pixel 7'] } }
   ],
   webServer: {
     command: 'php -S 127.0.0.1:8080 -t public',
