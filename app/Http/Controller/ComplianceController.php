@@ -42,7 +42,7 @@ final class ComplianceController
         $data=$_POST;try{$id=$this->kyc->submit($p->id,$data,is_array($_FILES??null)?$_FILES:[]);return Response::success(['submission_id'=>$id,'status'=>'pending'],201,$r->requestId);}
         catch(RuntimeException $e){return $this->error($r,'KYC_SUBMISSION_FAILED',$this->safeMessage($e),422);}
     }
-    public function adminKycQueue(Request $r):Response
+    public function adminKycLegalHold(Request $r):Response{$p=$this->admin($r,'kyc.retention.manage',true);if(!$p)return $this->denied($r);$b=$r->json()??[];if(!$this->documentLifecycle)return $this->error($r,'KYC_LIFECYCLE_UNAVAILABLE','Document lifecycle controls are unavailable.',503);try{$this->documentLifecycle->setLegalHold((int)($b['document_id']??0),$p->id,($b['hold']??false)===true,(string)($b['reason']??''));return Response::success(['status'=>'legal_hold_updated'],200,$r->requestId);}catch(RuntimeException $e){return $this->error($r,'KYC_LEGAL_HOLD_FAILED',$this->safeMessage($e),422);}}\n    public function adminKycQueue(Request $r):Response
     {
         $p=$this->admin($r,'kyc.read');if(!$p)return $this->denied($r);try{return Response::success(['items'=>$this->kyc->queue((string)($r->query['status']??'pending'))],200,$r->requestId);}catch(RuntimeException $e){return $this->error($r,'INVALID_FILTER',$this->safeMessage($e),422);}
     }
