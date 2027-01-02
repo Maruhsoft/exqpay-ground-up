@@ -51,7 +51,7 @@ $customerOAuth=static function()use(&$customerOAuthController):CustomerOAuthCont
 $compliance=static function()use(&$complianceController):ComplianceController{
  if($complianceController instanceof ComplianceController)return $complianceController;
  $db=Connection::fromEnvironment();$cipher=MfaCipherFactory::fromEnvironment();$sessions=new SessionStore($db,max(60,(int)(getenv('SESSION_IDLE_TIMEOUT')?:1800)));$storage=new PrivateDocumentStorage();
- $complianceController=new ComplianceController($sessions,new StepUpGuard($db,300),new Permission(new PdoPermissionRepository($db)),new KycWorkflow($db,$storage,DataCipherFactory::fromEnvironment('KYC_DOCUMENT_NUMBER_KEY')),$storage,new BankBeneficiaryWorkflow($db,DataCipherFactory::fromEnvironment('BANK_ACCOUNT_ENCRYPTION_KEY'),HttpBankVerificationProvider::fromEnvironment()),new WithdrawalService($db,KycEligibility::fromEnvironment($db),new BankAccountWhitelist($db)),new SecurityEventLogger($db),new TreasuryReconciliationService($db));return $complianceController;
+ $complianceController=new ComplianceController($sessions,new StepUpGuard($db,300),new Permission(new PdoPermissionRepository($db)),new KycWorkflow($db,$storage,DataCipherFactory::fromEnvironment('KYC_DOCUMENT_NUMBER_KEY')),$storage,new BankBeneficiaryWorkflow($db,DataCipherFactory::fromEnvironment('BANK_ACCOUNT_ENCRYPTION_KEY'),HttpBankVerificationProvider::fromEnvironment()),new WithdrawalService($db,KycEligibility::fromEnvironment($db),new BankAccountWhitelist($db)),new SecurityEventLogger($db),new TreasuryReconciliationService($db),new FundingService($db));return $complianceController;
 };
 $fundingWebhook=static function()use(&$fundingWebhookController):FundingWebhookController{
  if($fundingWebhookController instanceof FundingWebhookController)return $fundingWebhookController;
@@ -63,7 +63,7 @@ $router->get('/api/v1/auth/customer/google/start',static fn(Request $r):Response
 $router->get('/api/v1/auth/customer/google/callback',static fn(Request $r):Response=>$customerOAuth()->callback($r));
 $router->add('POST','/api/v1/auth/customer/google/link/start',static fn(Request $r):Response=>$customerOAuth()->linkStart($r));
 $router->get('/api/v1/auth/customer/google/link/callback',static fn(Request $r):Response=>$customerOAuth()->linkCallback($r));
-$router->get('/api/v1/customer/kyc',static fn(Request $r):Response=>$compliance()->customerKycStatus($r));
+$router->get('/api/v1/customer/financial-accounts',static fn(Request $r):Response=>$compliance()->customerFinancialAccounts($r));\n$router->get('/api/v1/customer/kyc',static fn(Request $r):Response=>$compliance()->customerKycStatus($r));
 $router->get('/api/v1/customer/kyc/submissions',static fn(Request $r):Response=>$compliance()->customerKycHistory($r));
 $router->add('POST','/api/v1/customer/kyc/submissions',static fn(Request $r):Response=>$compliance()->customerKycSubmit($r));
 $router->get('/api/v1/admin/kyc/submissions',static fn(Request $r):Response=>$compliance()->adminKycQueue($r));
