@@ -15,7 +15,7 @@ final class HttpBankVerificationProvider implements BankVerificationProvider
     public function verify(string $countryCode,string $currencyCode,string $bankCode,string $accountNumber):array
     {
         $body=json_encode(['country_code'=>$countryCode,'currency_code'=>$currencyCode,'bank_code'=>$bankCode,'account_number'=>$accountNumber],JSON_THROW_ON_ERROR);
-        $ch=curl_init($this->endpoint);curl_setopt_array($ch,[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>$body,CURLOPT_RETURNTRANSFER=>true,CURLOPT_HTTPHEADER=>['Authorization: Bearer '.$this->token,'Content-Type: application/json','Accept: application/json'],CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>$this->timeout,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2]);
+        $ch=curl_init($this->endpoint);if($ch===false)throw new RuntimeException('Bank verification provider could not be initialized.');curl_setopt_array($ch,[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>$body,CURLOPT_RETURNTRANSFER=>true,CURLOPT_HTTPHEADER=>['Authorization: Bearer '.$this->token,'Content-Type: application/json','Accept: application/json'],CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>$this->timeout,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2]);
         $raw=curl_exec($ch);$status=(int)curl_getinfo($ch,CURLINFO_RESPONSE_CODE);$error=curl_error($ch);curl_close($ch);
         if(!is_string($raw)||$status<200||$status>=300)throw new RuntimeException('Bank account name enquiry is temporarily unavailable.');
         try{$data=json_decode($raw,true,32,JSON_THROW_ON_ERROR);}catch(\JsonException){throw new RuntimeException('Bank verification provider returned an invalid response.');}
