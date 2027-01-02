@@ -359,9 +359,7 @@ final class MySqlMigrationIntegrationTest extends TestCase
             $provider = new class implements \\Exqpay\\Financial\\BankVerificationProvider {
                 public function verify(string $countryCode,string $currencyCode,string $bankCode,string $accountNumber): array
                 {
-                    self::assertSame('NG',$countryCode);
-                    self::assertSame('NGN',$currencyCode);
-                    self::assertSame('0123456789',$accountNumber);
+                    if($countryCode!=='NG'||$currencyCode!=='NGN'||$accountNumber!=='0123456789')throw new \\RuntimeException('Unexpected bank verification request.');
                     return ['account_name'=>'Verified Name','reference'=>'provider-ref-123'];
                 }
             };
