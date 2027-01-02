@@ -51,10 +51,11 @@ final class MySqlMigrationIntegrationTest extends TestCase
             '0010_withdrawal_payout_reference.sql',
             '0011_ledger_chart_of_accounts.sql',
             '0012_operational_compliance_funding_reconciliation.sql',
+            '0013_treasury_payout_reconciliation.sql',
         ], $firstRun);
 
         $rows = self::$db->query('SELECT migration, checksum FROM schema_migrations ORDER BY migration')->fetchAll(PDO::FETCH_ASSOC);
-        self::assertCount(12, $rows);
+        self::assertCount(13, $rows);
         self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $rows[0]['checksum']);
         self::assertSame([], $runner->migrate());
 
