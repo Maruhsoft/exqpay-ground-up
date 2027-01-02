@@ -70,4 +70,4 @@ This integration posts incoming customer funding only. It does not initiate bank
 
 ## Browser tests
 
-Run `npm install --no-package-lock`, `npx playwright install chromium`, then `npm run test:e2e`. The CI workflow runs the browser suite against the PHP built-in server and mocks authenticated API responses; it validates public/customer/admin mounts and responsive compliance screens. It is not a substitute for credentialed end-to-end testing against a fully seeded disposable environment.
+Run `npm install --no-package-lock`, `npx playwright install chromium`, then `npm run test:e2e`. The CI workflow runs the browser suite against the PHP built-in server with mocked session/API responses. It validates public/customer/admin mounts, customer KYC submission, provider-verified bank registration, admin queues, and mobile overflow. It is not a substitute for credentialed end-to-end testing against a fully seeded disposable environment.
