@@ -333,7 +333,7 @@ final class MySqlMigrationIntegrationTest extends TestCase
             self::assertSame(250000, (int)$balance->fetchColumn());
             $reconciliation = new \\Exqpay\\Financial\\TreasuryReconciliationService(self::$db);
             self::assertSame('matched', $reconciliation->reconcileLine($source, 250000, 'NGN', gmdate('Y-m-d'))['status']);
-            self::assertSame('mismatch', $reconciliation->reconcileLine($source . '-wrong', 1, 'USD', gmdate('Y-m-d'))['status']);
+            self::assertSame('mismatch', $reconciliation->reconcileLine($source, 249999, 'NGN', gmdate('Y-m-d'))['status']);
             $summary = $reconciliation->summary();
             self::assertNotEmpty($summary);
         } finally {
