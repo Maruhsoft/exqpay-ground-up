@@ -59,3 +59,8 @@ Apply migrations in order with the v2 migration runner. Migrations 0007–0011 a
 - The ledger workflow expects a funded `financial_accounts` row. It does not create funds or import balances; account funding/crediting must be performed by the financial engine.
 - Administrator document reads are recorded in the security event log. Upload validation checks content type/signatures but does not yet integrate an antivirus scanner. Production deployment should add malware scanning and audited retention/deletion before enabling document review.
 - Currency minor-unit conversion must follow the configured currency exponent in the customer-facing withdrawal form; the current form uses two decimal places and must not be used for zero-decimal currencies without that adjustment.
+
+
+## Operational integrations
+
+Document malware scanning and retention, bank name-enquiry configuration, HMAC-authenticated customer funding, and treasury statement reconciliation are documented in `docs/integrations/operational-financial-and-compliance-rails.md`. Browser tests run in Playwright; see `docs/security/operational-security-review.md` for the production security review and remaining independent assurance requirements.
