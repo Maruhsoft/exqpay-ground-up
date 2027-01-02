@@ -82,7 +82,7 @@ test('customer and admin compliance views have no horizontal overflow on mobile'
   await page.setViewportSize({ width: 390, height: 844 });
   for (const path of ['/customer/compliance.html','/admin/compliance.html']) {
     await page.goto(path);
-    await expect(page.locator('main')).toBeVisible();
+    await expect(page.locator('main.main')).toBeVisible();
     const width = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(width).toBeLessThanOrEqual(390);
   }
