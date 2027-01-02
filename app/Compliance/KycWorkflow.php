@@ -21,7 +21,7 @@ final class KycWorkflow
 
     public function customerHistory(int $customerId): array
     {
-        $q=$this->db->prepare("SELECT id,submission_number,status,legal_name,document_type,submitted_at,reviewed_at,requested_information,decision_reason FROM customer_kyc_submissions WHERE customer_id=:id AND status<>'superseded' ORDER BY submission_number DESC LIMIT 25");
+        $q=$this->db->prepare("SELECT id,submission_number,status,legal_name,document_type,submitted_at,reviewed_at,requested_information,decision_reason FROM customer_kyc_submissions WHERE customer_id=:id ORDER BY submission_number DESC LIMIT 25");
         $q->execute(['id'=>$customerId]);
         return $q->fetchAll(PDO::FETCH_ASSOC);
     }
